@@ -67,6 +67,10 @@
         });
       } catch (e) {}
     }
+    // 启动握手（v0.55.1，同 index.html v0.25.11）：监听器就绪后主动向扩展请求一次配置，
+    // 绕开「content script 启动推送早于页面监听器注册」的竞态——重开页面不再停留在旧模型。
+    // 无扩展环境（含扩展页自身，无 content script 注入）无人应答，零副作用。
+    try { window.postMessage({ source: 'linguaflow-page', type: 'request-config' }, '*'); } catch (e) {}
   }
 
   /* ================= 页面状态持久化（双通道） ================= */

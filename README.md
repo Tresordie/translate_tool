@@ -2,7 +2,7 @@
 
 > 基于大模型 API 的在线翻译工具，支持网页版和 Chrome 扩展，全球 30+ 语言互译，支持划词翻译。
 
-![Version](https://img.shields.io/badge/version-0.55.0-blue)
+![Version](https://img.shields.io/badge/version-0.55.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **语言 / Language**：中文 | [English](README_EN.md)
@@ -309,6 +309,15 @@ translation_tool/
 - Safari 15+
 
 ## 📝 更新日志
+
+### v0.55.1 (2026-11-30)
+
+- **修复：插件改模型后重开页面不一致（邮件总结 / 工作报告 / 英语学习，双副本）** — 三页启动时优先读本页私有配置（`email_summary_config` / `wr_work_config` / `apiConfig`），插件的新模型只能靠 content script 启动推送覆盖；推送发生在页面注册监听器之前即丢失，重开后停留在旧模型。首页 v0.25.11 已用「启动握手」修复同类竞态，其余页面缺同一机制。
+  - 邮件总结 / 工作报告 / 英语学习：监听器就绪后补发 `request-config` 启动握手（主动向扩展请求一次配置，插件配置为全局权威；无扩展环境无人应答，零副作用）。
+  - `ai-service.js` `initConfigSync` 末尾统一补同一握手：AI 解析 / AI 提示词 / 微信工具的同类竞态一并加固。
+  - 工作报告扩展页：`init()` 补「插件 config 为连接信息权威源」启动读取（`work_config` 仅保留语言/模板等本页偏好）——扩展页无 content script 注入，握手不可达，此前扩展内打开必现旧模型。
+  - 附带修复 `english_learning.js` v0.41.0 `initConfigSync` 调用漏写 `()` 从未执行的缺陷（统一配置通道与启动握手真正生效）。
+  - 验证：新增 `tests/config-sync.e2e.mjs`（真实 Chromium + 真实扩展 46 项：http 与 file:// 冷启动 × 7 模块、扩展内 7 页冷启动、实时同步、无扩展回退；页面脚本延迟注入确定性复现推送丢失；测试隔离不触碰本机同步服务）改前复现三页失败、改后全绿 + 既有 7 套测试全绿。
 
 ### v0.55.0 (2026-11-27)
 - **主题精简：12 → 3 款（共享 theme.css/theme.js，双副本）**：移除 9 款旧主题——青屿 Verdant / 纸感白 Paper / 雾霭 Mist / 晴空 Sky / 石墨 Graphite / 板岩 Slate / 午夜 Midnight / 轨道 Orbit / 夜曲 Nocturne，仅保留 **靛蓝 Iris `lf-iris`（浅色，新默认）** / **奶油 Cream `lf-cream`（浅色）** / **曜石 Obsidian `lf-obsidian`（深色）**。

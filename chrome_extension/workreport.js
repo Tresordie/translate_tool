@@ -1204,6 +1204,10 @@
     const d = e.data;
     if (d && d.source === 'linguaflow-extension' && d.config) applySyncedConfig(d.config);
   });
+  // 启动握手（v0.55.1，同 index.html v0.25.11）：主动向扩展请求一次配置，绕开
+  // 「content script 启动推送早于本页监听器注册」的竞态——重开页面不再停留在
+  // 本页保存的旧模型（插件配置为全局权威）。无扩展环境无人应答，零副作用。
+  try { window.postMessage({ source: 'linguaflow-page', type: 'request-config' }, '*'); } catch (e) {}
   // 扩展环境：直接监听 chrome.storage 变化
   if (isExtension) {
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -1219,6 +1223,18 @@
 
     // Load config — first try work-specific config, then fall back to translate config
     let savedConfig = data.work_config;
+    // 插件配置为全局权威（README）：扩展环境连接信息始终以插件 config 为准，work_config
+    // 仅保留语言/模板等本页偏好——否则重开扩展页会回到本页保存的旧模型（v0.55.1）
+    if (isExtension) {
+      const plugin = await storage.get(['config']);
+      if (plugin.config && plugin.config.baseUrl) {
+        savedConfig = Object.assign({}, savedConfig || {}, {
+          baseUrl: plugin.config.baseUrl,
+          apiKey: plugin.config.apiKey,
+          model: plugin.config.model,
+        });
+      }
+    }
     if (!savedConfig || !savedConfig.baseUrl) {
       // Try to load from legacy key or the translate config
       const xlateData = await storage.get(['config']);

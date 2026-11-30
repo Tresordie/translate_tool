@@ -462,10 +462,18 @@ v0.20.0 对 workreport / todolist / english_learning / sidepanel 的视觉重构
 - **量测坑（后台标签页节流）**：主题切换过渡在后台标签页被 Chromium 节流，sleep 8s 后计算色仍可能停在上一主题；量测/截图前先注入 `*{transition:none!important}` 临时禁过渡（拍完移除），或确保标签页前台活跃。
 
 
+### 3.32 插件配置启动同步修复（v0.55.1，邮件总结/工作报告/英语学习）
+
+- **根因**：插件弹窗配置存 `chrome.storage` 的 `config` 键（全局权威，README「插件配置一键同步到所有页面」），邮件总结/工作报告/英语学习另有本页私有配置（`email_summary_config` / `wr_work_config` / `apiConfig`）承载模板/语言等偏好。启动时三页先读私有配置（旧模型），插件新值只靠 content script 启动推送（`syncConfigToPage` 的 postMessage）覆盖——该推送在 content script（`document_start`）发出时页面脚本尚未注册 message 监听器，必然丢失。首页 v0.25.11 已用 `request-config` 启动握手修复同类竞态，其余页面未跟进。
+- **修复（双副本逐字同步）**：① 邮件总结/工作报告/英语学习在监听器注册后补发 `{source:'linguaflow-page', type:'request-config'}`（content.js 应答 `syncConfigToPage`：写 localStorage('translate_config') + postMessage，页面既有 applySyncedConfig 覆盖连接三字段；无扩展环境无人应答零副作用）；② `ai-service.js` `initConfigSync` 末尾统一补同一握手（AI 解析/AI 提示词/微信工具/英语学习的 initConfigSync 通道全覆盖）；③ 工作报告扩展页 `init()` 补「插件 config 为连接信息权威源」读取（isExtension 时 `storage.get(['config'])`，baseUrl/apiKey/model 覆盖 `work_config`，语言/模板偏好保留）——扩展页无 content script 注入，握手不可达，必须直接读；④ 修复 english_learning.js v0.41.0 的 initConfigSync 调用漏写 `()`（IIFE 从未执行，统一通道与握手真正生效）。
+- **验证**：新增 `tests/config-sync.e2e.mjs`（playwright-core + 本机 Chromium for Testing + 真实未打包扩展；隔离：扩展临时副本的 127.0.0.1:8765 同步服务地址改死端口 + 拦截测试源外全部 http(s) 请求，不触碰本机同步服务/真实备份）：场景① http 与 file:// 冷启动 × 7 模块（页面 .js 延迟 600ms 确定性复现「推送早于监听器」）② 扩展内 7 页冷启动 ③ 实时同步 ④ 无扩展回退（各页保留本页配置），共 46 项断言；改前复现三页旧模型，改后全绿。既有 7 套 node 测试全绿。
+
+
 ## 4. 版本与分支历史
 
 | 版本 | 关键改动 |
 |------|---------|
+| v0.55.1 | **插件配置启动同步修复（邮件总结/工作报告/英语学习，双副本）**：三页启动优先读本页私有配置，content script 启动推送早于监听器注册即丢失 → 重开页面停在旧模型（首页 v0.25.11 已修，其余页未跟进）；补 `request-config` 启动握手（三页 + `ai-service.js` initConfigSync 统一补，AI 解析/AI 提示词/微信工具同类竞态一并加固），工作报告扩展页 init() 补插件 config 权威读取（扩展页无 content script，握手不可达）；修复 english_learning v0.41.0 initConfigSync 漏写 () 未执行。详见 §3.32。验证：新增 tests/config-sync.e2e.mjs 46 项全绿（http/file:// × 7 模块 + 扩展 7 页 + 实时 + 无扩展）+ 既有 7 套全绿 |
 | v0.55.0 | **主题精简 12 → 3 款（共享 theme.css/theme.js，双副本）**：删除青屿/纸感白/雾霭/晴空/石墨/板岩/午夜/轨道/夜曲 9 款（变量块/色板/注册三处×2 副本 + 第 12 节青屿专属层整层），仅留 靛蓝 Iris（新默认，`:root` 移交）/奶油 Cream/曜石 Obsidian；getSavedTheme 迁移 map 补 9 删除款 + 重指向 cat-*/v0.47.2 旧目标（深色残留不静默变浅）；theme.css 2469→1315 行。详见 §3.31。验证：tests/theme.test.mjs 重写 71 项 + 全套 8 套 + wx e2e 全绿 + 浏览器实测（面板 3 选项/默认/迁移/计算色/截图） |
 | v0.54.0 | **全站控件精修 + 两款新主题（共享 theme.css/theme.js，双副本）**：§8c/8c.2 控件精修层（高度令牌只抬不压/次级按钮字重 600+圆角+hover -2px/主 CTA 650+字距/焦点环主色化/Toast 令牌化/CTA kbd 白字；元素限定选择器压页内后加载样式）；新增浅「靛蓝 Iris」深「曜石 Obsidian」（10→12 款，注册三处×2 副本，106 项变量超集协议）；新增 tests/theme.test.mjs 38 项（注册/超集/WCAG 分级/精修层/双副本）。详见 §3.30。验证：8 套测试全绿 + 浏览器实测 workreport/index × 双新主题（面板 12 选项/切换落地/计算样式/截图） |
 | v0.53.0 | **AI 总结输出对齐 voice_transcription（三页，双副本）**：默认提示词统一 G-SPEC 自由总结契约（旧默认格式物理删除）；输出语言收敛 17 项（跟随原文+16 语言，OUTPUT_LANGS 统一渲染，语言指令置 system 最末+①-⑦ 对照清单）；超长文 map-reduce（>12k/8000 块/并发 2/上限 120 块，替代邮件 60k 首尾截断）；取消快路径（abort 立即抛 AbortError）；chat 支持页面级 config+signal。**导出产物同批对齐**：HTML 内容宽 1280px/打印 760px、视觉换参考靛蓝规格（保留模块卡片功能）、mermaid cScale/pie 色板靛蓝化、下载文件名取总结标题（summaryFileTitle+timestampName，三页共用）。详见 §3.29。验证：summary-template 172 + markdown-export 59 项全绿 + 既有套全绿 + 浏览器实测三页与扩展副本（命名/宽度/配色/mermaid 渲染） |
@@ -665,7 +673,7 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 
 接手本项目时，按此顺序验证环境：
 
-1. `git pull` 拉最新 master，确认版本徽章为 v0.55.0（`chrome_extension/manifest.json` 的 `version`）
+1. `git pull` 拉最新 master，确认版本徽章为 v0.55.1（`chrome_extension/manifest.json` 的 `version`）
 2. 浏览器打开 `index.html`，配置 API（可用 DeepSeek `https://api.deepseek.com/v1` + `deepseek-chat` 测试）
 3. 依次点击 8 个 Tab，确认每个都能正常工作；在智能翻译生成一次译文、或在工作报告/邮件总结/AI 解析/AI 提示词生成一次结果后点「微信格式」，确认区域展开、内容无 `#`/`**` 残留且 emoji 正常；编辑译文/结果后区块应自动隐藏
 4. Chrome 加载 `chrome_extension/`（v0.25.11 起新增 `clipboardRead` 权限，加载/更新后需在扩展卡片点「重新加载」）：
@@ -680,5 +688,5 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 
 ---
 
-**最后更新**：2026-11-27 · v0.55.0（主题精简 12 → 3：靛蓝 Iris（默认）/奶油 Cream/曜石 Obsidian，9 款旧主题删除 + 兜底迁移 + tests/theme.test.mjs 71 项；详见 §4 版本表与 §3.31）
+**最后更新**：2026-11-30 · v0.55.1（插件配置启动同步修复：邮件总结/工作报告/英语学习补 request-config 启动握手 + initConfigSync 统一握手 + 工作报告扩展页权威读取 + english_learning 死 IIFE 修复；详见 §4 版本表与 §3.32）
 **参考文档**：`README.md` · `README_EN.md`（changelog 停在 v0.25.11，正文随版本更新，仍以中文版为准） · `ai_summary_prompt.md` · `translate_tool_prompts.txt`

@@ -111,6 +111,10 @@
       if (xcfg && xcfg.baseUrl) applySyncedConfig(xcfg);
     });
   }
+  // 启动握手（v0.55.1，同 index.html v0.25.11）：监听器就绪后主动向扩展请求一次配置，
+  // 绕开「content script 启动推送早于本页监听器注册」的竞态——重开页面不再停留在
+  // 本页保存的旧模型（插件配置为全局权威，见 README）。无扩展环境无人应答，零副作用。
+  try { window.postMessage({ source: 'linguaflow-page', type: 'request-config' }, '*'); } catch (e) {}
 
   $('toggleSettings').addEventListener('click', () => $('settingsPanel').classList.toggle('open'));
 

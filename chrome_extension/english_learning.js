@@ -263,7 +263,8 @@
             } catch (err) {}
         });
         // v0.41.0 复用其他页面已验证可用的统一配置同步通道（AiService.initConfigSync：
-        // 扩展环境 chrome.storage.onChanged + 启动 get('config')；网页环境 postMessage）
+        // 扩展环境 chrome.storage.onChanged + 启动 get('config')；网页环境 postMessage +
+        // v0.55.1 启动握手）。修复：此前漏写调用括号从未执行，重开页面停留在旧 apiConfig
         (function () {
             try {
                 var Ai = window.AiService;
@@ -273,7 +274,7 @@
                     });
                 }
             } catch (e) {}
-        });
+        })();
 
         function toggleSection(sectionId) {
             const content = document.getElementById(`${sectionId}-content`);
