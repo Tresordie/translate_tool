@@ -2,7 +2,7 @@
 
 > 本文档面向接手本项目的 AI 模型 / 开发者，记录项目当前状态、架构、关键决策与待办事项，避免重复踩坑。
 >
-> **当前版本**：v0.54.0 · 2026-11-27
+> **当前版本**：v0.56.0 · 2026-12-10
 > **仓库**：GitHub `Tresordie/translate_tool` · Gitee `simonyuan2019/translate_tool`（双远端推送，`origin` 同时配置 fetch GitHub + push 两个）
 
 ---
@@ -469,10 +469,40 @@ v0.20.0 对 workreport / todolist / english_learning / sidepanel 的视觉重构
 - **验证**：新增 `tests/config-sync.e2e.mjs`（playwright-core + 本机 Chromium for Testing + 真实未打包扩展；隔离：扩展临时副本的 127.0.0.1:8765 同步服务地址改死端口 + 拦截测试源外全部 http(s) 请求，不触碰本机同步服务/真实备份）：场景① http 与 file:// 冷启动 × 7 模块（页面 .js 延迟 600ms 确定性复现「推送早于监听器」）② 扩展内 7 页冷启动 ③ 实时同步 ④ 无扩展回退（各页保留本页配置），共 46 项断言；改前复现三页旧模型，改后全绿。既有 7 套 node 测试全绿。
 
 
+### 3.33 商务模板库 18 套 + 精美视觉套件（v0.56.0，工作报告 / 邮件总结 / AI 解析三页共用）
+
+用户要求：把本机 `ai-template-kit` 技能的模板重新加入三页供选择，并把另一项目（voice_transcription）本轮已验收的「总结文档美观要求」应用到本项目**所有模板**。
+
+- **模板源**：`C:\Users\Administrator\.agents\skills\ai-template-kit\`（references/{summary,minutes,charts,fishbone,mindmap}.md 提炼的 18 套结构）。**运行时不读该目录**（网页版与扩展必须自包含），按 voice_transcription 项目已整理的 `scripts/ai-kit-templates.json`（18 套 `{id,name,type,desc,prompt}`）逐字内嵌。
+- **唯一定义点**（`ai-service.js` 双副本，模板段逐字一致）：
+  - `SUMMARY_TEMPLATES` 25 → **43 项**：原 M1-M5 / D1-D5 / T1-T5 / E1-E5 / W1-W5 不动，新增 **K1-K18**，`scene: "🧰 商务模板库"`（与 voice_transcription 同款分组名，含 emoji）；`label` 取技能模板名、`hint` = 类型 · 一句简介。
+  - `SUMMARY_TEMPLATE_PROMPTS` 新增 K1-K18 专属正文（一页纸高管摘要 / 五段式日周报 / 工程失效分析一页纸 / 金字塔 MECE / SCQA / KPT 复盘 / STAR / 7 段式纪要 / 决策型纪要 / 客户访谈 / 周会 1:1 / 1-2-3 图表页 / 周报数据卡 / 数据故事五幕 / 6M 鱼骨 / 线上事故 6 类 / 通用导图大纲 / 框架四件套）。旧 8 个 id（exec/weekly/kpt/star/minutes/chart/fishbone/mindmap）保持删除，历史选择自动回落默认。
+  - **`SUMMARY_TEMPLATE_VISUAL`（新增）**：独立数据源 `scripts/visual-contract.json`（取自源项目 voice_transcription，本项目无 scripts/ 目录）逐字内嵌，1204 字符，含 ①封面 ```svg 深色卡（900×260 / #0f172a / #facc15 结论 / #94a3b8 范围行）②按内容配图（SVG 饼/条/折线、mermaid flowchart/mindmap、风险概率×影响表）③每模块 1 个 emoji、关键数字加粗、✅⚠️❗ 徽章、待办/对比/指标一律表格、**议题独立一行且 emoji 不得重复** ④**结构视觉触发**（`## N 标题` / 「指标 | 数值」两列表 / 风险列表 ❗⚠️✅ 前缀——与渲染端一一对应）⑤保真底线 ★邮件撰写类例外。**`summaryTemplatePrompt()` 与 `freeSummaryPrompt()` 统一追加** → 25 场景 + 18 商务 + 三页默认总结全部获得视觉要求（不是只给 K 系列）。
+  - prompt 结构变为：模板正文 → G-SPEC → **视觉套件** → 【本任务说明】→ 时间轴骨架（可选）→ 通读优先 → 【用户额外要求】→ 【输出语言】（最末，防契约衰减）。
+- **三页接入**：下拉分组不再写死 `['会议纪要',…,'邮件撰写']`，`initTemplateSelect()` 改为**从 SUMMARY_TEMPLATES 按声明顺序派生 scenes**（workreport/email_summary/ai_parse × 双副本共 6 处）——以后新增场景零改动。三页下拉均为 44 项（默认 + 43），第 6 组「🧰 商务模板库（18）」。
+- **验证**：`tests/summary-template.test.mjs` 扩至 **288 项全绿**（43 套清单 / 六组数量 5×5+18 / K1-K18 专属正文关键词 / 每套视觉套件仅一次 / 顺序 正文→G-SPEC→视觉→本任务说明→通读→用户要求→语言 / 双副本 prompt 相等）；`tests/rich-render.test.mjs` 新增 34 项；浏览器实测三页下拉 44 项 6 组、K1 真实请求 system 2742 字符含 K1 正文+G-SPEC+视觉套件+通读优先、K1 结果按新渲染出卡片+KPI（截图）。
+
+### 3.34 富文本视觉加工管线（v0.56.0，共享 markdown.js，预览与全部导出一次生效）
+
+用户要求：把 voice_transcription 的「总结文档美观要求」应用到本项目所有模板 —— 即模块独立卡片、卡内结构化（编号章 / KPI 数字卡 / 灰头细线表格 / 圆点虚线列表 / 封面纹理）、议题彩色标签（逐议题换色）、待办与风险彩色徽章。**渲染层单点实现**，与提示词层（§3.33 视觉套件）一一对应。
+
+- **位置（唯一定义点）**：`markdown.js`（双副本逐字一致）新增「富文本视觉加工」段——`MDR_CSS` + `mdrRichUpgrade(blocks)`；`renderMarkdown(md, opts)` 在块数组渲染完成后执行（`opts.rich!==false`），命中 .mdr-* 组件时在输出最前注入**一次** `<style class="mdr-css">`（预览 innerHTML 可生效，导出随内容带走）；块引用递归传 `{rich:false}` 防嵌套卡片；`global.markdownRichCss()` 供导出壳复用同一份 CSS。
+- **五类加工**：
+  1. **模块卡片化**：含 h2 的结构化文档 → 首个 h2 之前的内容包 `.mdr-hero`（渐变 + 22px 细网格纹理），每个 h2 段落包 `.mdr-sec` 卡片（圆角 14 / 令牌阴影）；无 h2 的普通文档不加卡片（编辑器预览/短文本零影响）。
+  2. **编号章**：`## 2 标题` / `## 📌 2 标题` → `<span class="mdr-no">02</span>` 圆角编号 chip（emoji 前缀容错、两位补零）；无编号标题不误伤。
+  3. **KPI 数字卡**：「指标 | 数值」两列表格（2–8 行、标签 ≤20 字、值 ≤14 字且含数字）→ `.mdr-kpis` 网格，数值四色轮换；不达标回落普通表格。
+  4. **议题彩色标签（三形态）**：h3/h4 编号议题（议题/话题/主题/Topic+序号、`N.`、`①`）、整段加粗+紧跟列表、列表项加粗头+嵌套列表；**同一卡片 ≥2 个候选才启用**（防误伤），六色轮换（primary/blue/orange/green/red/accent2）。
+  5. **待办/风险彩色徽章**：表格列语义识别——负责人/责任人/owner/对接人 → 六色哈希（**同名同色**）、优先级/等级/严重级/状态 → 红/琥珀/绿/蓝语义色、截止/期限/due/ETA → 琥珀（逾期/超期红）；风险/未决/待办/阻塞/隐患/行动类卡片内的列表，行首加粗短语或 ❗⚠️✅ 前缀 → 徽章（**emoji 语义优先于词面**）。
+- **时间轴增强（同文件）**：`tlParseItem` 移植 voice_transcription 的 `LEAD_TIME_RE/LEAD_SEQ_RE` —— 行首支持 `[00:23]` / 全角冒号 `00：23` / h:mm:ss / **片段N·阶段N·环节N·期N**；`‖` 分列、`｜` 分字段的**纪要双栏行**「片段1｜Ben｜**复现背景** ‖ 要点」→ 时间+发言人（👤）+加粗标题+要点；行首彩点 emoji 直接决定圆环颜色（🔵🟦 蓝 / 🟤🟫🟡 琥珀 / 🔴🟥 红 / 🟢🟩✅ 绿 / 📦⚪ 灰），不再依赖关键词猜测；上限 40 → 60 条。**修坑**：`\d{1,2}[./月-]\d{1,2}` 会把「3.5 版本发布」误判日期——点分日期必须带 `日` 或以 `/` 分隔（既有测试锁定）。
+- **主题适配（关键约束）**：所有颜色写成 `var(--token,#浅色兜底)`——`--bg-card/--bg-card2/--glass-border/--text*/--primary-aNN/--green-a12/--red-a12` 直接取 `theme.css` 令牌，blue/orange/accent2 无 alpha 令牌处用 `rgba()` 兜底 + `color-mix(in srgb,var(--blue) 13%,transparent)` 渐进增强；**不新增任何写死深色值**（timeline-export 测试原有断言继续保持）。浅色/深色三主题实测：卡片 `rgb(255,255,255)` / `rgb(26,26,34)`，KPI `rgb(99,102,241)` / `rgb(139,147,248)`，徽章与议题标签随主题换色。打印规则：卡片去阴影、hero 纹理隐藏。
+- **导出联动**：`mdToHtml()` 逐模块 `renderMarkdown(s.body,{css:false})`（模块卡仍是 `details.mod`，不叠 `.mdr-sec`），文档 `<style>` 里追加 `window.markdownRichCss()` → **全文档只注入一次组件 CSS**；徽章/KPI/议题标签/时间轴在 HTML 导出中原样呈现（与 v0.51.0 起的 teal 导出壳共存，不覆盖其表格样式）。md 导出不变（纯 markdown + 时间轴卡片闸门）。
+- **验证**：`tests/rich-render.test.mjs` 34 项全绿（卡片/编号章/KPI/三形态议题与防误伤/徽章同名同色与 emoji 定色/片段N 双栏时间轴/注入边界/导出壳单次 CSS/公众号纯文本不受影响/CSS 令牌约束/双副本）；既有套全绿（summary-template 288 / markdown-export 59 / timeline-export 44 / attachment 193 / theme 71 / pdf-parse / stream-and-url / bridge-timeout）；浏览器实测 workflow：workreport 真实生成结果（hero + 卡片 + KPI）、浅色 lf-iris / 深色 lf-obsidian 截图、导出 HTML 打开即呈现徽章与风险标签（截图）。
+
 ## 4. 版本与分支历史
 
 | 版本 | 关键改动 |
 |------|---------|
+| v0.56.0 | **商务模板库 18 套（K1-K18）+ 精美视觉套件全模板注入 + markdown.js 富文本视觉加工管线（三页 × 双副本）**：`SUMMARY_TEMPLATES` 25→43（新增 scene「🧰 商务模板库」），K1-K18 正文内嵌 ai-template-kit 18 套；`SUMMARY_TEMPLATE_VISUAL`（visual-contract.json 逐字，1204 字符）由 `summaryTemplatePrompt`/`freeSummaryPrompt` 统一追加 → **25 场景 + 18 商务 + 三页默认总结全部获得视觉要求**；三页模板下拉 scenes 改为从清单派生（44 项 6 组）。共享 `markdown.js` 新增富文本管线：模块卡片（.mdr-hero/.mdr-sec + 网格纹理）、编号章（.mdr-no）、KPI 数字卡（指标|数值 表）、议题彩色标签三形态（同卡 ≥2 才启用、六色轮换）、待办/风险彩色徽章（负责人同名同色、截止琥珀/逾期红、优先级语义色、emoji 优先）；时间轴识别补 `[00:23]`/全角冒号/片段N/双栏 `‖`+`｜` 与彩点定色、上限 40→60。全部颜色 `var(--token,#浅色兜底)`，深浅主题自适应、导出壳单次注入同一 CSS。详见 §3.33/§3.34。验证：新增 tests/rich-render.test.mjs 34 项 + summary-template 扩至 288 项（43 套/六组/视觉套件仅一次/prompt 顺序）+ 既有 8 套全绿 + 浏览器实测三页下拉 44 项、K1 真实请求与结果渲染、浅/深主题与导出 HTML 截图 |
 | v0.55.1 | **插件配置启动同步修复（邮件总结/工作报告/英语学习，双副本）**：三页启动优先读本页私有配置，content script 启动推送早于监听器注册即丢失 → 重开页面停在旧模型（首页 v0.25.11 已修，其余页未跟进）；补 `request-config` 启动握手（三页 + `ai-service.js` initConfigSync 统一补，AI 解析/AI 提示词/微信工具同类竞态一并加固），工作报告扩展页 init() 补插件 config 权威读取（扩展页无 content script，握手不可达）；修复 english_learning v0.41.0 initConfigSync 漏写 () 未执行。详见 §3.32。验证：新增 tests/config-sync.e2e.mjs 46 项全绿（http/file:// × 7 模块 + 扩展 7 页 + 实时 + 无扩展）+ 既有 7 套全绿 |
 | v0.55.0 | **主题精简 12 → 3 款（共享 theme.css/theme.js，双副本）**：删除青屿/纸感白/雾霭/晴空/石墨/板岩/午夜/轨道/夜曲 9 款（变量块/色板/注册三处×2 副本 + 第 12 节青屿专属层整层），仅留 靛蓝 Iris（新默认，`:root` 移交）/奶油 Cream/曜石 Obsidian；getSavedTheme 迁移 map 补 9 删除款 + 重指向 cat-*/v0.47.2 旧目标（深色残留不静默变浅）；theme.css 2469→1315 行。详见 §3.31。验证：tests/theme.test.mjs 重写 71 项 + 全套 8 套 + wx e2e 全绿 + 浏览器实测（面板 3 选项/默认/迁移/计算色/截图） |
 | v0.54.0 | **全站控件精修 + 两款新主题（共享 theme.css/theme.js，双副本）**：§8c/8c.2 控件精修层（高度令牌只抬不压/次级按钮字重 600+圆角+hover -2px/主 CTA 650+字距/焦点环主色化/Toast 令牌化/CTA kbd 白字；元素限定选择器压页内后加载样式）；新增浅「靛蓝 Iris」深「曜石 Obsidian」（10→12 款，注册三处×2 副本，106 项变量超集协议）；新增 tests/theme.test.mjs 38 项（注册/超集/WCAG 分级/精修层/双副本）。详见 §3.30。验证：8 套测试全绿 + 浏览器实测 workreport/index × 双新主题（面板 12 选项/切换落地/计算样式/截图） |

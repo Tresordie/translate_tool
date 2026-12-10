@@ -2,7 +2,7 @@
  * summary-template.test.mjs — 总结模板 + v0.53.0 对齐 voice_transcription 单元测试
  *
  * 覆盖:
- *   1. SUMMARY_TEMPLATES 清单（25 套 × 5 场景）与 getSummaryTemplate 往返
+ *   1. SUMMARY_TEMPLATES 清单（25 场景套 × 5 组 + 18 商务套「🧰 商务模板库」= 43 套）与 getSummaryTemplate 往返
  *   2. summaryTemplatePrompt：25 套专属正文关键词 + 共享【输出契约】G-SPEC + 【本任务说明】
  *      + 通读优先 + 【用户额外要求】 + 【输出语言】①-⑦ 清单（置最末，防契约衰减）
  *   3. OUTPUT_LANGS：跟随原文(auto) + 16 种常用语言，与参考项目字面对齐；未知回退 auto
@@ -47,12 +47,15 @@ function check(name, cond) {
 const svc = loadService('ai-service.js');
 
 console.log('— 模板清单 —');
-const EXPECT_IDS = ['M1','M2','M3','M4','M5','D1','D2','D3','D4','D5','T1','T2','T3','T4','T5','E1','E2','E3','E4','E5','W1','W2','W3','W4','W5'];
-check('共 25 套模板', svc.SUMMARY_TEMPLATES.length === 25);
-check('id 集合 M1-W5', JSON.stringify(svc.SUMMARY_TEMPLATES.map((t) => t.id)) === JSON.stringify(EXPECT_IDS));
+const SCENE_IDS = ['M1','M2','M3','M4','M5','D1','D2','D3','D4','D5','T1','T2','T3','T4','T5','E1','E2','E3','E4','E5','W1','W2','W3','W4','W5'];
+const KIT_IDS = Array.from({ length: 18 }, (_, i) => 'K' + (i + 1));
+const EXPECT_IDS = SCENE_IDS.concat(KIT_IDS);
+check('共 43 套模板（25 场景 + 18 商务）', svc.SUMMARY_TEMPLATES.length === 43);
+check('id 集合 M1-W5 + K1-K18', JSON.stringify(svc.SUMMARY_TEMPLATES.map((t) => t.id)) === JSON.stringify(EXPECT_IDS));
 check('每套模板 label/hint/scene 齐全', svc.SUMMARY_TEMPLATES.every((t) => t.id && t.label && t.hint && t.scene));
 check('scene 五组各 5 套', ['会议纪要','日报周报','任务提取','邮件总结','邮件撰写']
   .every((sc) => svc.SUMMARY_TEMPLATES.filter((t) => t.scene === sc).length === 5));
+check('商务模板库 18 套（K1-K18）', svc.SUMMARY_TEMPLATES.filter((t) => t.scene === '🧰 商务模板库').map((t) => t.id).join(',') === KIT_IDS.join(','));
 check('getSummaryTemplate 往返', svc.getSummaryTemplate('M1')?.id === 'M1' && svc.getSummaryTemplate('W5')?.id === 'W5' && svc.getSummaryTemplate('nope') === null);
 check('旧 ai-template-kit 模板 id 已移除', ['exec','weekly','kpt','star','minutes','chart','fishbone','mindmap'].every((id) => svc.getSummaryTemplate(id) === null));
 
@@ -64,6 +67,10 @@ const ROLE = {
   T1: '行动项提取专家', T2: '研发工单转化员', T3: '沟通任务挖掘员', T4: '测试缺陷管理员', T5: 'GTD教练',
   E1: '邮件速读助手', E2: '邮件线程分析员', E3: '技术邮件分析员', E4: '收件箱分诊员', E5: '客户邮件分析员',
   W1: '商务邮件撰稿人', W2: '技术邮件撰稿人', W3: '邮件审查编辑', W4: '回复策略顾问', W5: '跨文化沟通撰稿人',
+  K1: '资深管理顾问', K2: '管理报送写作专家', K3: '失效分析工程师', K4: '结构化表达教练', K5: '商务写作教练',
+  K6: '复盘引导师', K7: '述职材料顾问', K8: '会议纪要专家', K9: '决策会议记录员', K10: '用户研究专家',
+  K11: '高效会议记录员', K12: '数据叙事顾问', K13: '经营数据分析师', K14: '数据故事策划', K15: '根因分析教练',
+  K16: 'SRE复盘专家', K17: '结构化思考教练', K18: '战略梳理教练',
 };
 for (const t of svc.SUMMARY_TEMPLATES) {
   const p = svc.summaryTemplatePrompt(t.id, '中文');
@@ -71,6 +78,7 @@ for (const t of svc.SUMMARY_TEMPLATES) {
   check(t.id + ' 契约仅拼接一次', p.split('【输出契约】').length - 1 === 1);
   check(t.id + ' zh 输出语言规则（①-⑦ 清单）', p.includes('【输出语言】') && p.includes('一律用「中文」书写') && p.includes('⑦ 保真'));
   check(t.id + ' 注入通读优先', p.includes('通读优先'));
+  check(t.id + ' 注入精美视觉套件（仅一次）', p.includes('【精美视觉套件（强制要求，逐条落实）】') && p.split('【精美视觉套件').length - 1 === 1);
 }
 check('未知模板返回空串（回退默认 prompt）', svc.summaryTemplatePrompt('nope', '中文') === '');
 
@@ -88,8 +96,9 @@ for (const id of ['D1', 'D3', 'D5', 'T1', 'T5', 'E1', 'E4', 'W1', 'W3']) {
 console.log('— prompt 结构顺序与用户要求（v0.53.0） —');
 const ordered = svc.summaryTemplatePrompt('M1', '简体中文', '重点提取风险与截止时间');
 const idx = (s) => ordered.indexOf(s);
-check('顺序：正文→G-SPEC→本任务说明→通读优先→用户额外要求→输出语言',
-  idx(ROLE.M1) < idx('【输出契约】') && idx('【输出契约】') < idx('【本任务说明】')
+check('顺序：正文→G-SPEC→视觉套件→本任务说明→通读优先→用户额外要求→输出语言',
+  idx(ROLE.M1) < idx('【输出契约】') && idx('【输出契约】') < idx('【精美视觉套件')
+  && idx('【精美视觉套件') < idx('【本任务说明】')
   && idx('【本任务说明】') < idx('通读优先') && idx('通读优先') < idx('【用户额外要求】')
   && idx('【用户额外要求】') < idx('【输出语言】'));
 check('用户要求原样注入', ordered.includes('【用户额外要求】重点提取风险与截止时间'));
@@ -107,8 +116,8 @@ check('未知/缺省 code 回退 auto', svc.getOutputLang('nl').code === 'auto' 
 
 console.log('— freeSummaryPrompt（三页默认模式统一 G-SPEC） —');
 const free = svc.freeSummaryPrompt('');
-check('默认含角色+G-SPEC+通读优先+默认用户要求', free.includes('内容总结助手') && free.includes('【输出契约】')
-  && free.includes('通读优先') && free.includes('【用户额外要求】请给出全面而精炼的总结'));
+check('默认含角色+G-SPEC+视觉套件+通读优先+默认用户要求', free.includes('内容总结助手') && free.includes('【输出契约】')
+  && free.includes('【精美视觉套件') && free.includes('通读优先') && free.includes('【用户额外要求】请给出全面而精炼的总结'));
 check('auto 不注入语言指令且占位写【待确认】', !free.includes('【输出语言】') && free.includes('缺失信息写【待确认】'));
 const freeEn = svc.freeSummaryPrompt('English（英语）', '只列待办');
 check('指定语言：①-⑦ 清单置最末', freeEn.includes('【输出语言】') && freeEn.includes('English（英语）')

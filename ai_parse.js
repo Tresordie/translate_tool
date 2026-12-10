@@ -665,7 +665,9 @@
     const sel = $('templateSelect');
     if (!sel) return;
     const tpls = Ai.SUMMARY_TEMPLATES || [];
-    const scenes = ['会议纪要', '日报周报', '任务提取', '邮件总结', '邮件撰写'];
+    // 场景分组从模板清单派生（保持声明顺序）——新增场景（如「商务模板库」）无需再改本页
+    const scenes = [];
+    tpls.forEach((t) => { if (t.scene && !scenes.includes(t.scene)) scenes.push(t.scene); });
     let html = '<option value="auto" title="自由总结 + G-SPEC 输出契约（对齐 voice_transcription）">默认（自动）</option>';
     scenes.forEach((sc) => {
       const group = tpls.filter((t) => t.scene === sc);

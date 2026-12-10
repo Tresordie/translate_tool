@@ -313,6 +313,7 @@
         tlRing(color) +
         '<div style="font-size:14px;line-height:1.55;">' +
           '<span style="font-weight:700;color:' + color + ';letter-spacing:0.3px;">' + tlInlineHtml(e.time) + '</span>' +
+          (e.speaker ? '<span style="margin-left:8px;font-size:12px;color:' + TL_LEGEND + ';">👤 ' + tlInlineHtml(e.speaker) + '</span>' : '') +
           '<span style="margin-left:10px;font-weight:600;color:' + TL_TITLE + ';">' + tlInlineHtml(e.title) + '</span>' +
         '</div>' +
         (e.desc ? '<div style="color:' + TL_BODY + ';font-size:13px;line-height:1.7;margin-top:3px;">' + tlInlineHtml(e.desc) + '</div>' : '') +
@@ -329,6 +330,7 @@
         tlRing(st.color) +
         '<div style="font-size:14px;line-height:1.55;">' +
           (e.time ? '<span style="font-weight:700;color:' + st.color + ';letter-spacing:0.3px;">' + tlInlineHtml(e.time) + '</span>' : '') +
+          (e.speaker ? '<span style="margin-left:8px;font-size:12px;color:' + TL_LEGEND + ';">👤 ' + tlInlineHtml(e.speaker) + '</span>' : '') +
           '<span style="' + (e.time ? 'margin-left:10px;' : '') + 'font-weight:600;color:' + (st.done ? TL_MUT : TL_TITLE) + ';' +
             (st.done ? 'text-decoration:line-through;' : '') + '">' + tlInlineHtml(e.title) + '</span>' +
           '<span style="margin-left:8px;font-size:11px;font-weight:600;color:' + st.color +
@@ -351,10 +353,92 @@
       legend + card + '</div>';
   }
 
-  // G-SPEC 时间轴列表识别：行首日期支持 mm/dd、yyyy-mm-dd、mm月dd日（可带 hh:mm）或 mm:ss，
-  // 且后接空白/标点才算（避免误吞 "3.5 版本发布" 这类数字开头条目）
-  var TL_DATE_LEAD = /^(?:\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}月\d{1,2}日)(?:\s+\d{1,2}:\d{2})?(?=[\s：:，,、．.）)\-—])|^\d{1,2}:\d{2}(?=[\s：:，,、．.）)\-—])/u;
-  var TL_DOT_LEAD = /^[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u{1F7E4}\u{26AA}\u{26AB}\u{2B55}\u{2705}\u{274C}\u{2757}\u{2753}\u{1F6A7}\u{1F4E6}]\s*/u;
+  // G-SPEC 时间轴列表识别：行首彩点 emoji + 日期/时间戳/顺序标记（片段N）。
+  // 行首时间：mm/dd、yyyy-mm-dd、mm月dd日（可带 hh:mm）或 mm:ss/hh:mm:ss，可被 []【】（） 包裹，
+  // 兼容全角冒号「00：23」；边界可为空白/标点/竖线（双栏行「片段1｜发言人｜**事件**」的边界是竖线）。
+  var TL_EMOJI_LEAD = /^(🔵|🟦|🟤|🟫|🔴|🟥|🟢|🟩|🟡|🟨|🟧|⚪\uFE0F?|⬜\uFE0F?|⚫|✅|❌|🚧|📦|🔄)\s*/u;
+  var TL_TIME_LEAD = /^(?:[[【（(]\s*)?((?:\d{4}[/年-]\d{1,2}[/月-]\d{1,2}日?|\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}日)(?:\s+\d{1,2}[:：]\d{2}(?::\d{2})?)?|\d{1,2}[:：]\d{2}(?::\d{2})?)(?:\s*[\]】）)])?(?=\s|$|[:：、，,—·｜‖│|])/u;
+  var TL_SEQ_LEAD = /^(片段|阶段|环节|期)\s*(\d{1,3}|[一二三四五六七八九十]{1,3})(?=\s|$|[:：、，,—·-｜‖│|])/u;
+  var TL_COL_SPLIT = /[‖║┃]/;       // 纪要双栏列分隔：「事件 ‖ 要点」
+  var TL_FIELD_BAR = /[｜|│]/;       // 双栏字段分隔：「时间戳｜发言人｜事件」
+  // 行首彩点的语义定色（G-SPEC ④：蓝=推进/棕=停滞/红=升级/绿=完成），优先于关键词推断
+  var TL_EMOJI_COLOR = {
+    '🔵': 'var(--tl-info,#0284c7)', '🟦': 'var(--tl-info,#0284c7)',
+    '🟤': 'var(--tl-warn,#b45309)', '🟫': 'var(--tl-warn,#b45309)',
+    '🔴': 'var(--tl-risk,#dc2626)', '🟥': 'var(--tl-risk,#dc2626)',
+    '🟢': 'var(--tl-ok,#16a34a)', '🟩': 'var(--tl-ok,#16a34a)',
+    '🟡': 'var(--tl-warn,#b45309)', '🟨': 'var(--tl-warn,#b45309)',
+    '🟠': 'var(--tl-warn,#b45309)', '🟧': 'var(--tl-warn,#b45309)',
+    '✅': 'var(--tl-ok,#16a34a)', '❌': 'var(--tl-risk,#dc2626)',
+    '🚧': 'var(--tl-info,#0284c7)', '🔄': 'var(--tl-info,#0284c7)',
+    '📦': 'var(--tl-mut,#64748b)', '⚪': 'var(--tl-mut,#64748b)',
+    '⬜': 'var(--tl-mut,#64748b)', '⚫': 'var(--tl-mut,#64748b)'
+  };
+
+  /** 去掉行首彩点 emoji 与时间戳/顺序标记（strong 与正文同口径） */
+  function tlStripLead(s) {
+    return String(s).replace(TL_EMOJI_LEAD, '').replace(TL_TIME_LEAD, '').replace(TL_SEQ_LEAD, '').trim();
+  }
+
+  /** 单条列表项 → 时间轴条目；行首无彩点且无时间/序号返回 null（防普通列表误伤） */
+  function tlParseItem(rawText, strong) {
+    var t = String(rawText == null ? '' : rawText).trim();
+    if (!t) return null;
+    var task = false, emojiColor = '';
+    var em = t.match(TL_EMOJI_LEAD);
+    if (em) {
+      task = /[✅❌🚧📦🔄]/u.test(em[1]);
+      emojiColor = TL_EMOJI_COLOR[em[1].replace(/\uFE0F$/, '')] || '';
+      t = t.slice(em[0].length).trim();
+    }
+    var time = '', hit = false;
+    var tm = t.match(TL_TIME_LEAD);
+    if (tm) { time = tm[1].trim().replace(/：/g, ':'); t = t.slice(tm[0].length).trim(); hit = true; }
+    else {
+      var sq = t.match(TL_SEQ_LEAD);
+      if (sq) { time = sq[0].trim(); t = t.slice(sq[0].length).trim(); hit = true; }
+    }
+    if (!em && !hit) return null;
+    t = t.replace(/^[｜|│]+\s*/, '').trim();
+    var st = String(strong || '').trim();
+    var ci = t.search(TL_COL_SPLIT);
+    var head = (ci >= 0 ? t.slice(0, ci) : t).trim();
+    var tail = ci >= 0 ? t.slice(ci + 1).trim() : '';
+    var segs = TL_FIELD_BAR.test(head)
+      ? head.split(TL_FIELD_BAR).map(function (s) { return s.trim(); }).filter(Boolean)
+      : (head ? [head] : []);
+    var titleIdx = -1, k;
+    if (st) {
+      for (k = 0; k < segs.length; k++) {
+        var seg = tlStripLead(segs[k]);
+        if (seg === tlStripLead(st) || segs[k].indexOf(st) !== -1 || seg.indexOf(tlStripLead(st)) !== -1) { titleIdx = k; break; }
+      }
+    }
+    var title, desc, speaker = '';
+    if (ci >= 0 || (segs.length >= 2 && titleIdx >= 0)) {
+      // 双栏行：「时间戳｜发言人/来源｜事件 ‖ 要点」——竖线分字段、双竖线分列
+      var ti = titleIdx >= 0 ? titleIdx : Math.max(0, segs.length - 1);
+      title = (segs[ti] || '').trim();
+      speaker = segs.slice(0, ti).join(' · ');
+      desc = tail || segs.slice(ti + 1).join(' ').trim();
+    } else if (st) {
+      title = st;
+      var si = t.indexOf(st);
+      desc = si >= 0 ? (t.slice(0, si) + ' ' + t.slice(si + st.length)).trim() : t;
+      desc = desc.replace(/^[‖║┃]\s*/, '').trim();
+    } else {
+      var sp = t.search(/\u3000|\s{2,}/);
+      title = sp > 0 ? t.slice(0, sp).trim() : t;
+      desc = sp > 0 ? t.slice(sp).trim() : '';
+    }
+    // strong 只包了时间戳（**14:00** 议题…）：标题退化为正文首段，避免时间戳重复成标题
+    if (!title || title === time) {
+      var sp2 = t.search(/[；;：:，,。]/);
+      title = sp2 > 0 ? t.slice(0, sp2).trim() : t;
+      desc = t;
+    }
+    return { time: time, title: String(title).trim(), desc: String(desc).trim(), speaker: speaker, task: task, color: emojiColor };
+  }
 
   // 列表 → 时间轴数据：≥2 条命中且命中率 ≥60%；任务类 emoji 占多数 → 任务轴，否则事件轴
   function tlParseList(items) {
@@ -363,43 +447,25 @@
     var parsed = [];
     for (var k = 0; k < items.length; k++) {
       var rawText = String(items[k].text || '').trim();
-      // 先剥行首彩点 emoji 再匹配日期（🟢 2026-11-20 …）；任务类 emoji 按原文统计（含行首 ✅）
-      var text = rawText.replace(TL_DOT_LEAD, '').trim();
-      var dateMatch = text.match(TL_DATE_LEAD);
-      if (!dateMatch) continue;
       if (/[✅❌🚧📦]/u.test(rawText)) taskLike++;
-      var body = text.slice(dateMatch[0].length).replace(/^[\s：:，,、．.\-—]+/, '');
-      // 展示正文优先取原始 markdown（保留 **加粗**），日期前缀/彩点剥法与剥离版一致；取不到回退纯文本
-      var dispBody = '';
-      var rawRough = items[k].raw != null ? String(items[k].raw).trim().replace(TL_DOT_LEAD, '') : '';
-      var rd = rawRough ? TL_DATE_LEAD.exec(rawRough) : null;
-      if (rd) dispBody = rawRough.slice(rd[0].length).replace(/^[\s：:，,、．.\-—]+/, '');
-      var strong = items[k].strong;
-      var title, desc;
-      if (strong && text.indexOf(strong) === 0) {
-        // strong 只包时间戳（**14:00–14:20** 议题…）：标题退化为正文首段，时间戳进日期胶囊
-        if (dateMatch[0].trim() === String(strong).trim()) {
-          title = body.split(/[；;：:，,。]/).filter(Boolean)[0] || body;
-          desc = body;
-        } else {
-          title = strong;
-          desc = body;
-        }
-      } else {
-        title = body.split(/[；;：:，,。]/).filter(Boolean)[0] || body;
-        desc = body;
+      var e = tlParseItem(rawText, items[k].strong);
+      if (!e) continue;
+      // 展示正文优先取原始 markdown（保留 **加粗**）；顺序标记/彩点剥除口径与检测一致
+      var disp = items[k].raw != null ? String(items[k].raw).trim() : '';
+      if (disp) {
+        var dd = disp.replace(TL_EMOJI_LEAD, '');
+        dd = dd.replace(TL_TIME_LEAD, '').replace(TL_SEQ_LEAD, '').trim();
+        dd = dd.replace(/^[｜|│]+\s*/, '').trim();
+        var ci2 = dd.search(TL_COL_SPLIT);
+        if (ci2 >= 0) dd = dd.slice(ci2 + 1).trim();
+        if (dd) e.desc = dd;
       }
-      parsed.push({
-        time: dateMatch[0].trim(),
-        title: String(title).trim(),
-        desc: String(dispBody || desc).trim(),
-        status: text,
-        color: tlTaskStatus(text).color
-      });
+      e.color = e.color || tlTaskStatus(e.title + ' ' + e.desc + ' ' + rawText).color;
+      parsed.push(e);
     }
     if (parsed.length < 2 || parsed.length < items.length * 0.6) return null;
     return {
-      entries: parsed.slice(0, 40),
+      entries: parsed.slice(0, 60),
       style: taskLike * 2 >= items.length ? 'task' : 'event'
     };
   }
@@ -511,9 +577,316 @@
     return out.join('\n');
   }
 
+  /* ---------- 富文本视觉加工（v0.56.0，移植 voice_transcription richRender 管线） ----------
+   * 预览（renderMarkdown）与全部导出（mdToHtml / md 导出）共用，一处升级全站生效：
+   *   ① 模块卡片化：含 h2 的结构化文档 → 首个 h2 之前的内容成为 .mdr-hero 封面卡，每个 h2 段落成为 .mdr-sec 卡片；
+   *   ② 编号章：`## 2 标题` → 圆角编号 chip（mdr-no）；
+   *   ③ KPI 数字卡：「指标 | 数值」两列表格（2–8 行）→ .mdr-kpis 网格；
+   *   ④ 议题彩色标签：h3/h4 编号议题、加粗独立段+列表、列表项加粗头+嵌套列表 三形态，同卡 ≥2 个才启用，六色轮换；
+   *   ⑤ 待办/风险彩色徽章：负责人同名同色、截止琥珀/逾期红、等级语义色、风险列表行首 ❗⚠️✅ 优先按 emoji 定色。
+   * 颜色一律走主题令牌 + 浅色兜底（var(--x,#hex)）：预览随深浅主题自适应，单文件 HTML 导出回落浅色自成一体。
+   */
+
+  var MDR_CSS = [
+    '.mdr-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,var(--primary-a08,#eef2ff) 0%,var(--bg-card,#ffffff) 55%,var(--green-a08,#f2fbf6) 100%);border:1px solid var(--glass-border,#e5e9f0);border-radius:16px;padding:22px 24px;margin:6px 0 16px;box-shadow:var(--shadow-1,0 1px 3px rgba(20,30,50,.05))}',
+    '.mdr-hero::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(var(--primary-a06,rgba(15,23,42,.05)) 1px,transparent 1px),linear-gradient(90deg,var(--primary-a06,rgba(15,23,42,.05)) 1px,transparent 1px);background-size:22px 22px;opacity:.55}',
+    '.mdr-hero>*{position:relative;z-index:1}',
+    '.mdr-sec{background:var(--bg-card,#ffffff);border:1px solid var(--glass-border,#e5e9f0);border-radius:14px;padding:18px 20px 16px;margin:14px 0;box-shadow:var(--shadow-1,0 1px 3px rgba(20,30,50,.04))}',
+    '.mdr-sec>h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding-bottom:10px;border-bottom:1px dashed var(--glass-border,#e5e9f0);font-size:16.5px;line-height:1.5}',
+    '.mdr-sec h1,.mdr-hero h1{margin-top:0}',
+    '.mdr-no{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:7px;background:var(--primary-a12,#eef2ff);color:var(--primary,#4338ca);font-size:13px;font-weight:700;flex:none;letter-spacing:0}',
+    '.mdr-sec>ul{list-style:none;padding-left:0;margin:6px 0}',
+    '.mdr-sec>ul>li{position:relative;padding:7px 0 7px 16px;border-bottom:1px dashed var(--glass-border,#e5e9f0)}',
+    '.mdr-sec>ul>li:last-child{border-bottom:none}',
+    '.mdr-sec>ul>li::before{content:"";position:absolute;left:2px;top:14px;width:6px;height:6px;border-radius:50%;background:var(--primary,#6366f1);opacity:.55}',
+    '.mdr-sec>ul>li.task-item::before,.mdr-sec>ul>li.mdr-topicline::before{display:none}',
+    '.mdr-sec table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}',
+    '.mdr-sec th{background:var(--bg-card2,#f1f3f7);color:var(--text-secondary,#5b6575);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--glass-border,#e5e9f0);white-space:nowrap}',
+    '.mdr-sec td{padding:9px 10px;border-bottom:1px solid var(--glass-border,#e5e9f0);vertical-align:top}',
+    '.mdr-sec tr:last-child td{border-bottom:none}',
+    '.mdr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}',
+    '.mdr-kpi{border:1px solid var(--glass-border,#e5e9f0);border-radius:10px;padding:10px 13px;background:var(--bg-card2,#f7f8fb)}',
+    '.mdr-kpi .n{font-size:20px;font-weight:800;letter-spacing:.3px;color:var(--primary,#4338ca);line-height:1.3}',
+    '.mdr-kpi .l{font-size:12px;color:var(--text-secondary,#5b6575);margin-top:2px}',
+    '.mdr-kpi:nth-child(4n+2) .n{color:var(--blue,#1d4ed8)}',
+    '.mdr-kpi:nth-child(4n+3) .n{color:var(--orange,#b54708)}',
+    '.mdr-kpi:nth-child(4n+4) .n{color:var(--green,#0e7a4f)}',
+    '.mdr-topicline{margin:12px 0 4px!important;padding:0!important;border:none!important;background:none!important;list-style:none}',
+    '.mdr-topic{display:inline-flex;align-items:center;gap:5px;border-radius:8px;padding:3px 12px;font-weight:700;font-size:14px;line-height:1.5;letter-spacing:.2px}',
+    '.mdr-topic-0{background:var(--primary-a12,#eef2ff);color:var(--primary,#4338ca)}',
+    '.mdr-topic-1{background:rgba(29,78,216,.12);background:color-mix(in srgb,var(--blue,#1d4ed8) 13%,transparent);color:var(--blue,#1d4ed8)}',
+    '.mdr-topic-2{background:rgba(181,71,8,.12);background:color-mix(in srgb,var(--orange,#b54708) 13%,transparent);color:var(--orange,#b54708)}',
+    '.mdr-topic-3{background:var(--green-a12,#e9f6ef);color:var(--green,#0e7a4f)}',
+    '.mdr-topic-4{background:var(--red-a12,#fee9e7);color:var(--red,#d92d20)}',
+    '.mdr-topic-5{background:rgba(126,34,206,.12);background:color-mix(in srgb,var(--accent2,#7e22ce) 13%,transparent);color:var(--accent2,#7e22ce)}',
+    '.mdr-badge{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;line-height:1.6}',
+    '.mdr-badge-bad{background:var(--red-a12,#fee9e7);color:var(--red,#d92d20)}',
+    '.mdr-badge-warn{background:rgba(181,71,8,.12);background:color-mix(in srgb,var(--orange,#b54708) 13%,transparent);color:var(--orange,#b54708)}',
+    '.mdr-badge-ok{background:var(--green-a12,#e9f6ef);color:var(--green,#0e7a4f)}',
+    '.mdr-badge-info{background:rgba(29,78,216,.12);background:color-mix(in srgb,var(--blue,#1d4ed8) 13%,transparent);color:var(--blue,#1d4ed8)}',
+    '.mdr-owner-0{background:var(--primary-a12,#eef2ff);color:var(--primary,#4338ca)}',
+    '.mdr-owner-1{background:rgba(29,78,216,.12);background:color-mix(in srgb,var(--blue,#1d4ed8) 13%,transparent);color:var(--blue,#1d4ed8)}',
+    '.mdr-owner-2{background:rgba(181,71,8,.12);background:color-mix(in srgb,var(--orange,#b54708) 13%,transparent);color:var(--orange,#b54708)}',
+    '.mdr-owner-3{background:var(--green-a12,#e9f6ef);color:var(--green,#0e7a4f)}',
+    '.mdr-owner-4{background:var(--red-a12,#fee9e7);color:var(--red,#d92d20)}',
+    '.mdr-owner-5{background:rgba(126,34,206,.12);background:color-mix(in srgb,var(--accent2,#7e22ce) 13%,transparent);color:var(--accent2,#7e22ce)}',
+    '@media (max-width:560px){.mdr-hero,.mdr-sec{padding:14px 14px 12px;border-radius:12px}.mdr-kpis{grid-template-columns:repeat(2,1fr)}.mdr-sec>h2{font-size:15px}}',
+    '@media print{.mdr-hero,.mdr-sec{box-shadow:none;break-inside:auto}.mdr-hero::after{display:none}}',
+  ].join('\n');
+
+  // 标题纯文本（剥离行内标签与常见实体，供关键词/长度判断）
+  function mdrPlain(html) {
+    return String(html == null ? '' : html)
+      .replace(/<[^>]*>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function mdrHash(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function mdrBadgeSpan(html, cls) {
+    return '<span class="mdr-badge ' + cls + '">' + html + '</span>';
+  }
+
+  // 语义定色：阻断/高危→红，关注/待定→琥珀，闭环/通过→绿，其余中性→蓝
+  function mdrLevelTone(t) {
+    if (/blocker|blocking|p0|严重|紧急|最高|逾期|超期|阻塞|停滞|失败/i.test(t)) return 'bad';
+    if (/minor|p2|低|完成|已解决|已关闭|通过|正常|done|closed/i.test(t)) return 'ok';
+    if (/major|p1|中|amber|待确认|待定|待补|风险|分歧|未决|隐患|关注|延期|卡点/i.test(t)) return 'warn';
+    return 'info';
+  }
+
+  // emoji 语义优先于词面（行首 ❗/⚠️/✅ 比文本匹配更可靠）
+  function mdrEmojiTone(t) {
+    if (/❗|🔴|🟥|❌|🚨/.test(t)) return 'bad';
+    if (/⚠|🟠|🟡/.test(t)) return 'warn';
+    if (/✅|🟢|✔/.test(t)) return 'ok';
+    return '';
+  }
+
+  function mdrBadgeCell(content, role) {
+    var plain = mdrPlain(content);
+    if (!plain || plain.length > 24) return content;
+    if (/^(—|-|–|【待确认】|【待补】|n\/a|待定)$/i.test(plain)) return content;
+    if (/class="mdr-badge/.test(content)) return content;
+    var cls;
+    if (role === 'owner') {
+      cls = 'mdr-owner-' + (mdrHash(plain) % 6); // 同名同色
+    } else if (role === 'due') {
+      cls = 'mdr-badge-' + (/逾期|超期|已过|overdue|延迟|延期/i.test(plain) ? 'bad' : 'warn');
+    } else {
+      cls = 'mdr-badge-' + (mdrEmojiTone(plain) || mdrLevelTone(plain));
+    }
+    return mdrBadgeSpan(content, cls);
+  }
+
+  // 表格徽章：负责人（同名同色）/ 优先级等级（语义色）/ 截止日（琥珀，逾期红）
+  function mdrDecorateTable(html) {
+    var m = String(html).match(/^<table>([\s\S]*)<\/table>$/);
+    if (!m) return html;
+    var inner = m[1];
+    var ths = [], x, re = /<th[^>]*>([\s\S]*?)<\/th>/g;
+    while ((x = re.exec(inner))) ths.push(mdrPlain(x[1]));
+    if (!ths.length) return html;
+    var roles = [], i;
+    for (i = 0; i < ths.length; i++) {
+      var t = ths[i];
+      if (/负责人|责任人|owner|assignee|对接人|执行人/i.test(t)) roles.push('owner');
+      else if (/优先级|严重|等级|级别|状态|priority|severity|status|风险级/i.test(t)) roles.push('level');
+      else if (/截止|期限|due|deadline|eta|完成日|交付日/i.test(t)) roles.push('due');
+      else roles.push('');
+    }
+    if (!roles.join('')) return html;
+    inner = inner.replace(/<tr>([\s\S]*?)<\/tr>/g, function (rm, tr) {
+      if (tr.indexOf('<th') !== -1) return rm;
+      var ci = 0;
+      var cells = tr.replace(/<td([^>]*)>([\s\S]*?)<\/td>/g, function (cm, attrs, content) {
+        var role = roles[ci++];
+        if (!role) return cm;
+        return '<td' + attrs + '>' + mdrBadgeCell(content, role) + '</td>';
+      });
+      return '<tr>' + cells + '</tr>';
+    });
+    return '<table>' + inner + '</table>';
+  }
+
+  // KPI 数字卡：「指标 | 数值」两列表格（2–8 行、标签 ≤20 字、值 ≤14 字且含数字）
+  function mdrKpiGrid(html) {
+    var m = String(html).match(/^<table>([\s\S]*)<\/table>$/);
+    if (!m) return null;
+    var inner = m[1];
+    var ths = [], x, re = /<th[^>]*>([\s\S]*?)<\/th>/g;
+    while ((x = re.exec(inner))) ths.push(mdrPlain(x[1]));
+    if (ths.length !== 2) return null;
+    if (!/指标|项目|名称|label/i.test(ths[0]) || !/数值|数量|值|value/i.test(ths[1])) return null;
+    var rows = [], rre = /<tr>([\s\S]*?)<\/tr>/g;
+    while ((x = rre.exec(inner))) {
+      if (x[1].indexOf('<th') !== -1) continue;
+      rows.push(x[1]);
+    }
+    if (rows.length < 2 || rows.length > 8) return null;
+    var cells = [], ok = true;
+    for (var k = 0; k < rows.length; k++) {
+      var tds = [], tre = /<td[^>]*>([\s\S]*?)<\/td>/g;
+      while ((x = tre.exec(rows[k]))) tds.push(x[1]);
+      if (tds.length !== 2) { ok = false; break; }
+      var label = mdrPlain(tds[0]), val = mdrPlain(tds[1]);
+      if (!label || label.length > 20 || !val || val.length > 14 || !/\d/.test(val)) { ok = false; break; }
+      cells.push([tds[0], tds[1]]);
+    }
+    if (!ok) return null;
+    return '<div class="mdr-kpis">' + cells.map(function (c) {
+      return '<div class="mdr-kpi"><div class="n">' + c[1].trim() + '</div><div class="l">' + c[0].trim() + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  // 风险/待办类列表：行首加粗短语或 ❗⚠️✅ 前缀 → 彩色徽章
+  var MDR_RISK_TITLE = /风险|未决|待办|阻塞|隐患|问题|求助|行动|下一步|to-?do|action/i;
+  function mdrDecorateRiskList(html) {
+    return String(html).replace(/<li([^>]*)>([\s\S]*?)<\/li>/g, function (m, attrs, inner) {
+      if (inner.indexOf('<ul') !== -1 || inner.indexOf('<ol') !== -1) return m;
+      var sm = inner.match(/^<strong>([\s\S]*?)<\/strong>/);
+      if (sm) {
+        var plain = mdrPlain(sm[1]);
+        if (!plain || plain.length > 24) return m;
+        var tone = mdrEmojiTone(plain) || mdrLevelTone(plain);
+        return '<li' + attrs + '>' + mdrBadgeSpan(sm[0], 'mdr-badge-' + tone) + inner.slice(sm[0].length) + '</li>';
+      }
+      var em = inner.match(/^\s*(❗|⚠️?|✅|🔴|🟠|🟢|❌|🚨)\s*/);
+      if (em) {
+        var t2 = mdrEmojiTone(em[1]);
+        if (t2) return '<li' + attrs + '>' + mdrBadgeSpan(em[1].replace(/^\s+|\s+$/g, ''), 'mdr-badge-' + t2) + inner.slice(em[0].length) + '</li>';
+      }
+      return m;
+    });
+  }
+
+  // 议题三形态：h3/h4 编号议题｜加粗独立段+紧跟列表｜列表项加粗头+嵌套列表；同卡 ≥2 个才启用，六色轮换
+  var MDR_TOPIC_HEAD = /^(?:议题|话题|主题|item|topic)\s*[\d一二三四五六七八九十]+|^\d{1,2}[.、)）]\s*\S|^[①②③④⑤⑥⑦⑧⑨⑩]/i;
+  function mdrDecorateTopics(blocks) {
+    var heads = [], bolds = [], lis = [];
+    var i;
+    for (i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (/^<h[34]/.test(b)) {
+        var pt = mdrPlain(b);
+        if (pt.length <= 48 && MDR_TOPIC_HEAD.test(pt)) heads.push(i);
+      } else if (/^<p>/.test(b)) {
+        var pm = b.match(/^<p>([\s\S]{0,4}?)<strong>([\s\S]*?)<\/strong><\/p>$/);
+        if (pm && /^[^\u4e00-\u9fa5]*$/.test(pm[1]) && blocks[i + 1] && /^<(ul|ol)[ >]/.test(blocks[i + 1])) {
+          var lbl = mdrPlain(pm[2]);
+          if (lbl && lbl.length <= 48) bolds.push(i);
+        }
+      } else if (/^<(ul|ol)[ >]/.test(b)) {
+        var lre = /<li([^>]*)><strong>([\s\S]*?)<\/strong>(?=<(?:ul|ol)[ >])/g, lm;
+        var n = 0;
+        while ((lm = lre.exec(b))) { if (mdrPlain(lm[2]).length <= 48) n++; }
+        if (n > 0) lis.push({ idx: i, n: n });
+      }
+    }
+    var liCount = 0;
+    for (i = 0; i < lis.length; i++) liCount += lis[i].n;
+    if (heads.length + bolds.length + liCount < 2) return blocks;
+    var ci = 0;
+    var next = function () { var k = ci++ % 6; return 'mdr-topic mdr-topic-' + k; };
+    for (i = 0; i < heads.length; i++) {
+      var hb = blocks[heads[i]];
+      var hm = hb.match(/^<h([34])[^>]*>([\s\S]*)<\/h\1>$/);
+      if (!hm) continue;
+      blocks[heads[i]] = '<h' + hm[1] + ' class="mdr-topicline"><span class="' + next() + '">' + hm[2] + '</span></h' + hm[1] + '>';
+    }
+    for (i = 0; i < bolds.length; i++) {
+      var pb = blocks[bolds[i]];
+      var bm2 = pb.match(/^<p>([\s\S]{0,4}?)<strong>([\s\S]*?)<\/strong><\/p>$/);
+      if (!bm2) continue;
+      blocks[bolds[i]] = '<p class="mdr-topicline">' + bm2[1] + '<span class="' + next() + '">' + bm2[2] + '</span></p>';
+    }
+    for (i = 0; i < lis.length; i++) {
+      blocks[lis[i].idx] = blocks[lis[i].idx].replace(/<li([^>]*)><strong>([\s\S]*?)<\/strong>(?=<(?:ul|ol)[ >])/g, function (m, attrs, inner) {
+        return '<li' + attrs + ' class="mdr-topicline"><span class="' + next() + '">' + inner + '</span>';
+      });
+    }
+    return blocks;
+  }
+
+  // 编号章：`## 2 标题` / `## 📌 2 标题` → 圆角编号 chip（两位补零），emoji 保留
+  function mdrDecorateHead(html) {
+    return String(html).replace(/^<h2>([\s\S]*)<\/h2>$/, function (m, inner) {
+      var plain = mdrPlain(inner);
+      var mm = plain.match(/^(?:(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\s]*)?)(\d{1,2})\s*(?:[ .、·：:]\s*)(\S[\s\S]*)$/u);
+      if (!mm) return m;
+      var num = ('0' + mm[2]).slice(-2);
+      var pre = mm[1] || '';
+      var rest = mm[3];
+      return '<h2><span class="mdr-no">' + num + '</span>' + pre + rest + '</h2>';
+    });
+  }
+
+  // 单块装饰：KPI（优先）→ 表格徽章 → 风险列表
+  function mdrDecorateBlock(html, isRiskSection) {
+    var kpi = mdrKpiGrid(html);
+    if (kpi) return kpi;
+    var out = mdrDecorateTable(html);
+    if (isRiskSection && /^<(ul|ol)[ >]/.test(out)) out = mdrDecorateRiskList(out);
+    return out;
+  }
+
+  function mdrDecorateLoose(blocks) {
+    var used = false, i;
+    for (i = 0; i < blocks.length; i++) {
+      var nb = mdrDecorateBlock(blocks[i], false);
+      if (nb !== blocks[i]) used = true;
+      blocks[i] = nb;
+    }
+    blocks = mdrDecorateTopics(blocks);
+    return { blocks: blocks, used: used };
+  }
+
+  /**
+   * 富文本升级入口：blocks 为 renderMarkdown 的顶级块 HTML 数组。
+   * 返回 { html, used }；used=true 表示用到了 .mdr-* 组件（需要注入 MDR_CSS）。
+   */
+  function mdrRichUpgrade(blocks) {
+    var firstH2 = -1, h2Count = 0, i;
+    for (i = 0; i < blocks.length; i++) {
+      if (/^<h2[ >]/.test(blocks[i])) { if (firstH2 < 0) firstH2 = i; h2Count++; }
+    }
+    if (!h2Count) {
+      var loose = mdrDecorateLoose(blocks);
+      var out = loose.blocks.join('\n');
+      return { html: out, used: loose.used || loose.blocks.join('\n').indexOf('mdr-topicline') !== -1 };
+    }
+    var used = true;
+    var res = [];
+    // 首个 h2 之前：封面卡（h1/封面 SVG/TL;DR 等）
+    if (firstH2 > 0) {
+      var hero = blocks.slice(0, firstH2).map(function (b) { return mdrDecorateBlock(b, false); });
+      res.push('<section class="mdr-hero">' + hero.join('\n') + '</section>');
+    }
+    var idx = firstH2;
+    while (idx < blocks.length) {
+      if (!/^<h2[ >]/.test(blocks[idx])) { res.push(blocks[idx]); idx++; continue; }
+      var title = mdrPlain(blocks[idx]);
+      var isRisk = MDR_RISK_TITLE.test(title);
+      var body = [], j = idx + 1;
+      while (j < blocks.length && !/^<h2[ >]/.test(blocks[j])) { body.push(mdrDecorateBlock(blocks[j], isRisk)); j++; }
+      body = mdrDecorateTopics(body);
+      res.push('<section class="mdr-sec">' + mdrDecorateHead(blocks[idx]) + '\n' + body.join('\n') + '</section>');
+      idx = j;
+    }
+    return { html: res.join('\n'), used: used };
+  }
+
   /* ---------- Main renderer ---------- */
 
-  function renderMarkdown(md) {
+  function renderMarkdown(md, opts) {
+    opts = opts || {};
     if (md === null || md === undefined) return '';
     md = String(md).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
@@ -620,7 +993,7 @@
           quote.push(lines[i].replace(RE_QUOTE, ''));
           i++;
         }
-        html.push('<blockquote>' + renderMarkdown(quote.join('\n')) + '</blockquote>');
+        html.push('<blockquote>' + renderMarkdown(quote.join('\n'), { rich: false }) + '</blockquote>');
         continue;
       }
 
@@ -706,7 +1079,12 @@
       html.push('<p>' + renderInline(escapeHtml(para.join('\n'))).replace(/\n/g, '<br>') + '</p>');
     }
 
-    return html.join('\n');
+    var rich = { html: html.join('\n'), used: false };
+    if (opts.rich !== false) rich = mdrRichUpgrade(html);
+    if (rich.used && opts.css !== false) {
+      return '<style class="mdr-css">' + MDR_CSS + '</style>\n' + rich.html;
+    }
+    return rich.html;
   }
 
   /* ---------- WeChat plain-text conversion ----------
@@ -1034,4 +1412,5 @@
   global.markdownEscapeHtml = escapeHtml;
   global.markdownToWechat = markdownToWechat;
   global.upgradeMarkdownTimeline = upgradeMarkdownTimeline;
+  global.markdownRichCss = function () { return MDR_CSS; };
 })(typeof window !== 'undefined' ? window : this);

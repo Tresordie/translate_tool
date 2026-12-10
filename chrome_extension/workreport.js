@@ -929,7 +929,9 @@
     var sel = $('summaryTemplate');
     if (!sel) return;
     var tpls = (window.AiService && AiService.SUMMARY_TEMPLATES) || [];
-    var scenes = ['会议纪要', '日报周报', '任务提取', '邮件总结', '邮件撰写'];
+    // 场景分组从模板清单派生（保持声明顺序）——新增场景（如「商务模板库」）无需再改本页
+    var scenes = [];
+    tpls.forEach(function (t) { if (t.scene && scenes.indexOf(t.scene) === -1) scenes.push(t.scene); });
     var html = '<option value="default" title="自由总结 + G-SPEC 输出契约（对齐 voice_transcription）">默认（自由总结）</option>';
     scenes.forEach(function (sc) {
       var group = tpls.filter(function (t) { return t.scene === sc; });
