@@ -136,7 +136,7 @@ check('markdown.js 不再写死深色值（全部 var 化）', !mdSrc.includes('
 const thR = fs.readFileSync(path.join(root, 'theme.css'), 'utf8');
 const thE = fs.readFileSync(path.join(root, 'chrome_extension', 'theme.css'), 'utf8');
 check('theme.css 双副本逐字一致', thR === thE);
-check('深色主题（曜石）覆盖深色时间轴配色', ['lf-obsidian'].every(t => thR.includes('html[data-theme="' + t + '"] .md-timeline')) && thR.includes('--tl-bg: #0c1220') && thR.includes('--tl-strong: #ffffff'));
+check('深色主题（鎏金）覆盖深色时间轴配色', thR.includes('html[data-theme="lf-gilt"] .md-timeline') && thR.includes('--tl-bg: #0e1116') && thR.includes('--tl-strong: #fbf7ef'));
 check('打印回落浅色（@media print 覆盖块）', thR.slice(thR.indexOf('.md-timeline')).includes('@media print'));
 const printIdx = thR.indexOf('--tl-bg: #ffffff');
 check('打印兜底值与 markdown.js 浅色兜底一致', printIdx > 0 && mdSrc.includes('var(--tl-bg,#ffffff)'));

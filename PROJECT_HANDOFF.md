@@ -2,7 +2,7 @@
 
 > 本文档面向接手本项目的 AI 模型 / 开发者，记录项目当前状态、架构、关键决策与待办事项，避免重复踩坑。
 >
-> **当前版本**：v0.56.0 · 2026-12-10
+> **当前版本**：v0.60.2 · 2026-12-14
 > **仓库**：GitHub `Tresordie/translate_tool` · Gitee `simonyuan2019/translate_tool`（双远端推送，`origin` 同时配置 fetch GitHub + push 两个）
 
 ---
@@ -16,7 +16,7 @@ LinguaFlow 是一个基于大模型 API（OpenAI 兼容 `/chat/completions` 接�
 - **本机服务** `wechat_scheduler/`（v0.26.0 起）— 微信定时消息后端：系统 PowerShell 模拟操作微信窗口发送（零 pip 依赖，引擎移植自 wxtimer）+ 定时调度 + 局域网静态托管（纯 Python 标准库，详见 §3.12）
 
 所有页面共用：
-- `theme.css` / `theme.js` — 10 款主题体系（浅 5 + 深 5：苹果风 8 款 + 灵感库配色 2 款「轨道 Orbit / 夜曲 Nocturne」，默认 青屿 Verdant）+ 玻璃拟态/噪点质感；设计规范源：《网页设计灵感参考库》（`I:\claude_code\dsh_operation\网页设计灵感参考库.html`）
+- `theme.css` / `theme.js` — 2 款主题体系（奶油 Cream（默认）/ 鎏金 Gilt）+ 玻璃拟态/噪点质感；v0.60.1 删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian，此前已删除靛蓝 Iris
 - `ai-service.js`（网页版根目录 & `chrome_extension/ai-service.js`）— AI 配置读写 + chat 调用 + 任务抽取 + 提示词生成
 
 ## 2. 当前功能矩阵
@@ -63,21 +63,21 @@ LinguaFlow 是一个基于大模型 API（OpenAI 兼容 `/chat/completions` 接�
 - **旧主题自动迁移**：`getSavedTheme()` 内置 12 个 `cat-*` → 新主题映射，老用户保存的主题自动落到同明暗的新主题
 - ⚠️ **改动主题时注意**：`theme.css` / `theme.js` 根目录与 `chrome_extension/` 下各有一份副本（`theme.css` 完全相同、`theme.js` 仅 side panel 注释差异），必须同步修改
 
-#### 3.4.1 主题全集与新增主题的注册点（v0.55.0 更新）
+#### 3.4.1 主题全集与新增主题的注册点（v0.60.1 更新）
 
-**3 款 = 浅 2 + 深 1**（`lf-*` 前缀，`theme.css` 第 1 节按块定义；v0.55.0 删除 9 款旧主题——verdant/paper/mist/sky/graphite/slate/midnight/orbit/nocturne 的变量块/色板/注册项全删，第 12 节青屿专属组件层整层删除；保留的 cream 为旧 85 项块，iris/obsidian 按 **106 项超集协议**写全，`tests/theme.test.mjs` 71 项锁定）：
+**2 款 = 浅 1 + 深 1**（`lf-*` 前缀，`theme.css` 第 1 节按块定义；v0.55.0 删除 9 款旧主题、v0.60.1 删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian；`tests/theme.test.mjs` 78 项锁定）：
 
 | 明暗 | 主题 id | 名称 | 配色来源 |
 |---|---|---|---|
-| 浅 | `lf-iris` | 靛蓝 Iris（**默认**，同时锚定 `:root` 回退，v0.55.0 起由 verdant 移交） | 自研（净白×靛蓝，与导出壳同源） |
-| 浅 | `lf-cream` | 奶油 Cream | 苹果风自研（唯一保留的旧款） |
-| 深 | `lf-obsidian` | 曜石 Obsidian | 自研（曜石黑×靛紫×琥珀） |
+| 浅 | `lf-cream` | 奶油 Cream（**默认**，同时锚定 `:root` 回退） | 暖调米白 #f5f1ea × 焦糖棕 #a8643c |
+| 深 | `lf-gilt` | 鎏金 Gilt（v0.57.0） | 自研编辑级（墨黑暖底 × 古金 #d3ad6a × 钢青 #8fa6a3；Latin 用 Instrument Serif、中文用霞鹜文楷 Medium 3758 字子集） |
 
 > **v0.47.2 试制后又全部删除的 6 款**（勿重复踩坑，色值留档便于复用）：晨曦 Dawn（Rosé Pine Dawn `#faf4ed`/`#286983`/`#907aa9`）、极地 Polar（Nord Snow Storm `#eceff4`/`#5e81ac`/`#88c0d0`）、和纸 Washi（Kanagawa Lotus `#f6f1d2`/`#4d699b`/`#c84053`）、东京夜 Tokyo（Tokyo Night `#1a1b26`/`#7aa2f7`/`#bb9af7`）、深林 Forest（Everforest Dark `#2d353b`/`#a7c080`/`#dbbc7f`）、玫瑰松 Rosé（Rosé Pine `#191724`/`#c4a7e7`/`#eb6f92`）。六款的变量块/色板/`THEME_GROUPS`/`DARK_THEMES` 均已清理，`theme.css` 回到 2080 行、`theme.js` 247 行；grep `lf-dawn|lf-polar|lf-washi|lf-tokyo|lf-forest|lf-rose` 只剩 `getSavedTheme()` 的迁移键。
-> **删除主题的兜底迁移（重要规则）**：主题 id 一旦发布过又被删，本地 `localStorage('linguaflow_theme')` 的残留值会指向不存在的 `html[data-theme]` 块——CSS 变量全部回落到 `:root`（= iris 浅色），且 `DARK_THEMES[id]` 为 undefined 会把 `data-mode` 判成 `light`，选过深色的用户被静默变浅色。故 `getSavedTheme()` 迁移 map 登记了三层：**v0.55.0 删除的 9 款**（`lf-verdant/lf-sky→lf-iris`、`lf-paper/lf-mist→lf-cream`、`lf-graphite/lf-slate/lf-midnight/lf-orbit/lf-nocturne→lf-obsidian`）；**v0.47.2 删除的 6 款**（`lf-dawn/lf-polar/lf-washi→lf-cream`、`lf-tokyo/lf-forest/lf-rose→lf-obsidian`——原目标 paper/mist/slate/nocturne/midnight 已随 v0.55.0 删除，已重指向）；**旧 cat-* 12 项**（深色→obsidian、latte 系→cream，同样重指向）。未知 id 一律回落 `lf-iris` 并写回存储。**以后删主题必须在这里补映射，且目标必须是仍存在的 id。**
+> **删除主题的兜底迁移（重要规则）**：主题 id 一旦发布过又被删，本地 `localStorage('linguaflow_theme')` 的残留值会指向不存在的 `html[data-theme]` 块——CSS 变量全部回落到 `:root`（= cream 浅色），且 `DARK_THEMES[id]` 为 undefined 会把 `data-mode` 判成 `light`，选过深色的用户被静默变浅色。故 `getSavedTheme()` 迁移 map 统一登记：**浅色残留 → `lf-cream`**（iris/celadon/verdant/paper/mist/sky/dawn/polar/washi/cat-latte），**深色残留 → `lf-gilt`**（pine/obsidian/graphite/slate/midnight/orbit/nocturne/tokyo/forest/rose/cat-mocha）。未知 id 一律回落 `lf-cream` 并写回存储。**以后删主题必须在这里补映射，且目标必须是仍存在的 id。**
 
-**新增一款主题只需改 3 处 × 2 副本**（别再漏）：① `theme.css` 第 1 节加 `html[data-theme="lf-xxx"]` 变量块——**按 106 项超集协议写全**（现存 cream 为 85 项旧块，不回改）（`--primary/-light/-dark`、`--accent/-2`、`--neon-*`、`--orange/--red/--blue`、6 组 `-rgb` 三元组 + `--green`/`--green-a12`、`--bg-dark/--bg-gradient/--bg-body/--bg-card/--bg-card2/--bg-elevated`、`--glass-bg/-border/-shadow`、`--text/-secondary/-dim/-strong`、全套 alpha 变体、`--md-*` 9 项、`--orb/--scanline/--grid/--star/--glow/--card-border-glow/--noise-opacity`、`--header-gradient`/`--btn-gradient`/`--focus-ring`/`--scrollbar-*`、`color-scheme`），**不要写 `:root`**（`:root` 只归默认主题 iris，v0.55.0 起由 verdant 移交）；② 第 6 节色板区加 `.theme-swatch.swatch-lf-xxx`；③ `theme.js` 的 `THEME_GROUPS` 对应明暗分组的 `themes` 数组加一行 + 深色主题同时登记进 `DARK_THEMES`（漏登记会让 `data-mode` 判成浅色，深色页面级质感层全部失效）。
-**自检口径**：正文 `--text` 对 `--bg-body` ≥6.6:1、`--text-secondary` ≥4.5:1、`--text-dim` ≥3:1；背景不用纯黑/纯白（暗色非纯黑是灵感库硬规则）；`--btn-gradient` 亮端配白字时靠共享层 `text-shadow` 兜底。**v0.54.0 起改主题后必跑 `node tests/theme.test.mjs`**（v0.55.0 重写 71 项：注册一致性 + 9 删除 id 零残留/兜底迁移/`:root` 锚定/变量超集/WCAG 分级/控件精修层/双副本）。
+**新增一款主题只需改 3 处 × 2 副本**（别再漏）：① `theme.css` 第 1 节加 `html[data-theme="lf-xxx"]` 变量块——**按 106 项超集协议写全**（现存 cream 为 85 项旧块，不回改）（`--primary/-light/-dark`、`--accent/-2`、`--neon-*`、`--orange/--red/--blue`、6 组 `-rgb` 三元组 + `--green`/`--green-a12`、`--bg-dark/--bg-gradient/--bg-body/--bg-card/--bg-card2/--bg-elevated`、`--glass-bg/-border/-shadow`、`--text/-secondary/-dim/-strong`、全套 alpha 变体、`--md-*` 9 项、`--orb/--scanline/--grid/--star/--glow/--card-border-glow/--noise-opacity`、`--header-gradient`/`--btn-gradient`/`--focus-ring`/`--scrollbar-*`、`color-scheme`），**不要写 `:root`**（`:root` 只归默认主题 cream）；② 第 6 节色板区加 `.theme-swatch.swatch-lf-xxx`；③ `theme.js` 的 `THEME_GROUPS` 对应明暗分组的 `themes` 数组加一行 + 深色主题同时登记进 `DARK_THEMES`（漏登记会让 `data-mode` 判成浅色，深色页面级质感层全部失效）。
+**自检口径**：正文 `--text` 对 `--bg-body` ≥6.6:1、`--text-secondary` ≥4.5:1、`--text-dim` ≥3:1；背景不用纯黑/纯白（暗色非纯黑是灵感库硬规则）；`--btn-gradient` 亮端配白字时靠共享层 `text-shadow` 兜底。**v0.54.0 起改主题后必跑 `node tests/theme.test.mjs`**（v0.60.1 为 **78 项**：2 款注册一致性 + 13 删除 id 零残留/兜底迁移/`:root` 奶油锚定/变量块/WCAG/控件精修层/鎏金字体与 OFL/双副本）。
+**若新主题要换展示字体**（鎏金做法）：字体文件放 `fonts/`（根 + `chrome_extension/fonts/` 各一份，CSS 用同一相对路径 `fonts/xxx.woff2`，双副本才能逐字一致），并只在 `@media screen { html[data-theme="lf-xxx"] { --font-display: … } }` 里覆盖，避免打印与其它主题吃到。中文展示字先试本机 `LXGW WenKai Medium`（霞鹜文楷），再嵌子集：`python -m fontTools.subset LXGWWenKai-Medium.ttf --text-file=<GB2312一级字+UI汉字> --flavor=woff2`（需 `pip install fonttools brotli`），840KB 覆盖 3758 常用字，生僻字逐字回落；字体随包分发必须带 `fonts/OFL-LXGW-WenKai.txt`（OFL 1.1）。
 
 #### 3.4.2 立体感令牌体系（v0.47.3 新增，改阴影前必读）
 
@@ -498,10 +498,33 @@ v0.20.0 对 workreport / todolist / english_learning / sidepanel 的视觉重构
 - **导出联动**：`mdToHtml()` 逐模块 `renderMarkdown(s.body,{css:false})`（模块卡仍是 `details.mod`，不叠 `.mdr-sec`），文档 `<style>` 里追加 `window.markdownRichCss()` → **全文档只注入一次组件 CSS**；徽章/KPI/议题标签/时间轴在 HTML 导出中原样呈现（与 v0.51.0 起的 teal 导出壳共存，不覆盖其表格样式）。md 导出不变（纯 markdown + 时间轴卡片闸门）。
 - **验证**：`tests/rich-render.test.mjs` 34 项全绿（卡片/编号章/KPI/三形态议题与防误伤/徽章同名同色与 emoji 定色/片段N 双栏时间轴/注入边界/导出壳单次 CSS/公众号纯文本不受影响/CSS 令牌约束/双副本）；既有套全绿（summary-template 288 / markdown-export 59 / timeline-export 44 / attachment 193 / theme 71 / pdf-parse / stream-and-url / bridge-timeout）；浏览器实测 workflow：workreport 真实生成结果（hero + 卡片 + KPI）、浅色 lf-iris / 深色 lf-obsidian 截图、导出 HTML 打开即呈现徽章与风险标签（截图）。
 
+### 3.35 英语学习「学习卡」：单词卡 / 句子卡（v0.58.0，双副本 + learning-cards.css）
+
+- **位置**：`english_learning.html` 输入区下方 `.el-card-maker`（模式切换 + 生成按钮）；样式独立为 `learning-cards.css`（根 + `chrome_extension/` 各一份，逐字一致，测试锁定）；卡片逻辑在 `english_learning.js` 的 `// ===== 学习卡（单词卡 / 句子卡）` 段（双副本逐字一致，`tests/learning-cards.test.mjs` 以 core-block 比对）。
+- **交互**：`data-card-mode="word|sentence"` 模式按钮 + `#makeCardsBtn`；结果渲染 `.el-deck > .el-flashcard > .el-flashcard-inner`，点击/Enter/Space 翻转；喇叭 `[data-speak]` 先于翻面判断，不会误翻；顶部 `#fcFlipCount` / `#fcFlipBar` 进度。
+- **输入分诊**：`splitCardWords` 按行/逗号/分号/顿号切分、去重、去列表符号；`splitCardSentences` 按行 + 句末标点切分并复用 `SENT_ABBR` 防 `Mr./e.g.` 误断；一次最多 8 张，单词模式 >8 词视为句子并提示切换「句子卡」。
+- **AI 契约**：`buildCardPrompt` 要求只返回 `{kind:'cards',mode,cards}`；单词卡字段 `word/ipa/pos/tag/cn/meaning/sents[2]/tip/syn`，句子卡字段 `sentence/translation/structure/chunks[2-4]/tip/alts[1-2]`；`parseCardPayload` 容忍代码围栏/裸数组，`normalizeCard` 用输入项兜底缺失的 word/sentence。
+- **数据链路**：历史 content 存 `{kind:'cards',mode,cards}`；`displayResult` 首行分支 → `displayCards`（同时同步模式按钮）；`resultToMarkdown`、`historyItemHTML`、`generateMarkdown` 均有 cards 分支；`currentResultMd = cardsToMarkdown(...)` 供复制/微信转换。
+- **样式与主题**：全部颜色走 `--el-*` 令牌；卡片展示用 `--fc-serif`（Fraunces 600，随包 @font-face）；单词卡高 444、句子卡 520（移动端 560），flex 居中 340 宽、3/2/1 自动换行；打印时展开背面。
+- **字体统一（v0.58.1 / v0.59.0）**：本页在 `learning-cards.css` 里把 `body/.el-wrapper` 收束到霞鹜文楷，标题/展示用 **Fraunces**（v0.59.0 起替换 Instrument；卡片同字体），IPA 用 Inter/Segoe UI；**移除页面 Google Fonts 外链**，文楷子集必须含 ASCII/Latin/常用符号（当前 3,960 字 / 887KB），否则英文会落到 Segoe UI/YaHei，和中文文楷混排。Fraunces 35KB latin-600 + OFL 随包，`--fc-serif` 与 `--font-display` 同源。
+- **自动学习卡与配图（v0.59.0）**：`autoGenerateCards` 在 `learnWord` 成功后按 `detectAutoCardMode`（≤4 词单词卡；1–8 句句子卡）生成，渲染到 `#autoCardsSection`（结果区上方），与详细讲解并存；`#autoCardsToggle` 默认开并写 `englishAutoCards`，关闭后只走原请求；`autoCardRun` 令牌防旧请求覆盖新查询。配图：prompt 强制每卡返回 `imageQuery`，`hydrateCardImages` → `searchCardImage` 用 Openverse `license=cc0,pdm`，过滤横图/尺寸，缓存 `englishCardImageCacheV6` 30 天，统一用 Openverse thumbnail 并排除 3D/渲染/插画/图表标题；无图保留 `.el-fc-media` 渐变+首字母/引号，不出现破图。卡组进度改用 `.el-deck-count/.el-deck-bar` 类（两套卡组不再冲突 id），事件委托同时绑定 `#resultContent` 与 `#autoCardsContent`。
+- **语速（v0.59.1）**：卡组 `.el-deck-hint` 内有「语速」下拉（`CARD_RATE_OPTIONS` 1.2–0.5×，默认 1.0）；`applyCardRate` 同步 `#rateSlider/#rateValue` 与所有 `.el-deck-rate`，写 `englishCardRate`；卡片喇叭调用 `speakText(text,'en-US',cardRate)`；`loadFromStorage` 恢复卡组后必须再 `applyCardRate(cardRate)`，否则 HTML 里旧的 select 值会覆盖持久化语速。
+- **发音与命中层（v0.58.1）**：`backface-visibility:hidden` 只影响绘制，不阻止隐藏面参与命中；必须按 `.flipped` 状态给 `.el-fc-front/.el-fc-back` 设置 `pointer-events`（可见面 auto，背面 none），否则背面喇叭被正面索引盖住，真实点击只会翻回正面。测试必须用真实鼠标（CDP `click_at_xy` / `elementFromPoint`），`element.click()` 会绕过命中层；后台标签页 CSS transition 会被节流，需禁用过渡或等前台截图后再测。卡片朗读强制 `'en-US'` 并优先匹配英文系统音色（`pickVoice`），无英文音色时用可用音色兜底并提示安装英语（美国）语音包。
+- **关键坑（必读）**：`learning-cards.css` 必须放在页面 `<style>` **之后**（文件末尾 `<link>`，不能只跟在 theme.css 后）。页面重置 `.el-wrapper * { margin:0; padding:0 }` 与本文件 `.el-fc-back { padding:… }` 特异性相同，源序在前会被清零，表现为卡片无内边距、脚注 margin-top:auto 失效、内容顶到边缘。卡片背面脚注里的 SVG 必须带 `.el-fc-hint`/`.el-fc-back-foot svg` 尺寸与 `fill:none`，否则默认 300×150 黑色 SVG 会显示成大片黑块。
+- **验证**：`tests/learning-cards.test.mjs` **60 项**；全套测试全绿；浏览器实测单词卡/句子卡生成、翻面、真实点击喇叭、自动生成与配图、语速 0.8×/0.6× 与刷新持久化、历史回放、复制、MD/HTML 导出、Iris 浅色与 Gilt 深色、1440/390 宽、4 卡居中。
+
 ## 4. 版本与分支历史
 
 | 版本 | 关键改动 |
 |------|---------|
+| v0.60.2 | **英语学习页：API 配置默认收起 + 学习结果卡片网格**：`apiConfig-content` 初始 `collapsed`，点击/Enter/Space 展开并同步 aria；`#resultContent` 详细讲解改 2 列卡片网格（≤960px 单列），词头/长翻译/整句单词讲解跨列，学习卡 deck 不套网格；tests/learning-cards 67 |
+| v0.60.1 | **主题删减为 2 款 + 学习卡 3 风格 + 标题字体修复**：删除青瓷/松烟/曜石，只留奶油（默认）/鎏金；旧 light 残留→cream、dark→gilt；每个输入生成 3 张风格卡（词：核心/场景/拓展，句：结构/场景/升级），420px×3 列并排，≤3 个输入；卡组标题改页面文楷（修宋体回退）；tests/theme 78、learning-cards 64 |
+| v0.60.0 | **删除靛蓝 Iris；新增青瓷 Celadon（浅，默认）/ 松烟 Pine（深）；英语学习页放大**：5 款主题（浅 2/深 3），青瓷月白纸 #f0f5f1 × 青瓷绿 #2f7a68 × 铜 #b07a58，松烟松墨绿黑 #0c1411 × 青玉 #8fbfa8 × 烟铜 #c99a6d；`:root`/迁移默认 lf-celadon，旧 lf-iris 自动迁移；页面 root 16→19px、wrapper 15→19px；卡片 340×444→460×560（句子 680/720）、配图 148→210、字级同步放大，≤520px 长词降档；tests/theme 99、learning-cards 61 |
+| v0.59.1 | **学习卡朗读语速可调 0.5×–1.2×**：卡组标题下新增「语速」下拉（1.2/1.0/0.9/0.8/0.7/0.6/0.5×），单词卡/句子卡/例句/自动卡组共用；修改同步顶部滑杆与所有卡组，写入 `englishCardRate` 持久化，刷新保持；自动卡与换一批也带当前语速。tests/learning-cards 57→60 |
+| v0.59.0 | **学习卡：Fraunces 字体 + 查询后自动生成 + 配图（双副本）**：卡片/展示字体换为随包 Fraunces 600（35KB，OFL），整页仅文楷正文 + Fraunces 展示；卡片生成栏新增「查询后自动生成」开关（默认开、localStorage 记住），learnWord 后自动推断单词/句子模式并在结果上方出一组卡，可换一批，失败不影响讲解；AI 卡返回 `imageQuery`，前端 Openverse CC0/PDM 搜图 + 横图/尺寸过滤 + 30 天缓存 + 统一 thumbnail/排除 3D 插画 + 无图渐变/首字母兜底。tests/learning-cards 49→57；真实查询/配图/移动端复验 |
+| v0.58.1 | **英语学习页字体统一 + 学习卡发音修复（双副本）**：正文/控件统一霞鹜文楷、标题/展示统一 Instrument Serif（IPA 用 Inter/Segoe UI）；移除 Google Fonts 外链，文楷子集补入 ASCII/Latin/符号（3,960 字 / 887KB），不再因网络/地区退化成雅黑+Segoe 混排；修复双面卡命中层（按翻转状态给 `.el-fc-front/.el-fc-back` 分配 `pointer-events`），背面喇叭不再被正面索引盖住、点击不再误翻整卡；卡片朗读强制 `en-US` 并优先英文音色，中文音色兜底 + 一次性安装提示；真实鼠标点击验证单词/句子卡。tests/learning-cards 49 项 |
+| v0.58.0 | **英语学习「学习卡」：单词卡 / 句子卡（双副本 + learning-cards.css）**：输入区生成栏 + 模式切换；单词卡（正面 word/IPA/POS/场景/中文，背面释义、2 句职场例句金色高亮、同义替换、地道提示）；句子卡（正面原句，背面译文、句型/时态、2–4 意群拆解、语气提示、同义改写）；点击/Enter/Space 翻面、逐项朗读、已翻进度、3/2/1 居中卡堆、句子卡 520/560；严格 JSON `{kind:'cards',mode,cards}`，历史回放、复制 Markdown、MD/HTML 导出均含卡；全部颜色走主题令牌。关键坑：learning-cards.css 必须放在页面 `<style>` 之后，否则被 `.el-wrapper *` 重置清零；背面脚注 SVG 需限尺寸/fill:none。tests/learning-cards.test.mjs 42 项；全套全绿；浏览器 6 场景 × 1440/390 实测 |
+| v0.57.0 | **新增深色主题「鎏金 · Gilt」（theme.css/theme.js 双副本 + fonts/ 字体双副本）**：墨黑暖底 `#0b0d10` × 古金 `#d3ad6a` × 钢青 `#8fa6a3`，奶油正文 `#f3eee5`；106 项变量超集 + 色板 + `DARK_THEMES` 注册。专属质感层（theme.css §12，仅 lf-gilt、`@media screen`）：英文标题 Instrument Serif、中文标题霞鹜文楷 Medium（GB2312 一级字 + 全站 UI 的 3758 字子集，840KB，OFL 1.1 随包）、亮金字标、实心古金图标砖+深墨图标、卡片古金发丝边/顶缘受光、噪点 0.075 soft-light、古金选中态、按钮金属顶缘；保存配置统一深铜金底、el-btn-success/danger 退为薄涂细边、toast info/success 压深。打印回落浅色（顺手修正 .md-timeline 打印选择器特异性）。tests/theme.test.mjs 71→88 项；全套 8 套全绿；浏览器实测 6 页 × 1440/390 + 四款往返 + iframe 跟随 + 字体按需加载（document.fonts.check / resource timing） |
 | v0.56.0 | **商务模板库 18 套（K1-K18）+ 精美视觉套件全模板注入 + markdown.js 富文本视觉加工管线（三页 × 双副本）**：`SUMMARY_TEMPLATES` 25→43（新增 scene「🧰 商务模板库」），K1-K18 正文内嵌 ai-template-kit 18 套；`SUMMARY_TEMPLATE_VISUAL`（visual-contract.json 逐字，1204 字符）由 `summaryTemplatePrompt`/`freeSummaryPrompt` 统一追加 → **25 场景 + 18 商务 + 三页默认总结全部获得视觉要求**；三页模板下拉 scenes 改为从清单派生（44 项 6 组）。共享 `markdown.js` 新增富文本管线：模块卡片（.mdr-hero/.mdr-sec + 网格纹理）、编号章（.mdr-no）、KPI 数字卡（指标|数值 表）、议题彩色标签三形态（同卡 ≥2 才启用、六色轮换）、待办/风险彩色徽章（负责人同名同色、截止琥珀/逾期红、优先级语义色、emoji 优先）；时间轴识别补 `[00:23]`/全角冒号/片段N/双栏 `‖`+`｜` 与彩点定色、上限 40→60。全部颜色 `var(--token,#浅色兜底)`，深浅主题自适应、导出壳单次注入同一 CSS。详见 §3.33/§3.34。验证：新增 tests/rich-render.test.mjs 34 项 + summary-template 扩至 288 项（43 套/六组/视觉套件仅一次/prompt 顺序）+ 既有 8 套全绿 + 浏览器实测三页下拉 44 项、K1 真实请求与结果渲染、浅/深主题与导出 HTML 截图 |
 | v0.55.1 | **插件配置启动同步修复（邮件总结/工作报告/英语学习，双副本）**：三页启动优先读本页私有配置，content script 启动推送早于监听器注册即丢失 → 重开页面停在旧模型（首页 v0.25.11 已修，其余页未跟进）；补 `request-config` 启动握手（三页 + `ai-service.js` initConfigSync 统一补，AI 解析/AI 提示词/微信工具同类竞态一并加固），工作报告扩展页 init() 补插件 config 权威读取（扩展页无 content script，握手不可达）；修复 english_learning v0.41.0 initConfigSync 漏写 () 未执行。详见 §3.32。验证：新增 tests/config-sync.e2e.mjs 46 项全绿（http/file:// × 7 模块 + 扩展 7 页 + 实时 + 无扩展）+ 既有 7 套全绿 |
 | v0.55.0 | **主题精简 12 → 3 款（共享 theme.css/theme.js，双副本）**：删除青屿/纸感白/雾霭/晴空/石墨/板岩/午夜/轨道/夜曲 9 款（变量块/色板/注册三处×2 副本 + 第 12 节青屿专属层整层），仅留 靛蓝 Iris（新默认，`:root` 移交）/奶油 Cream/曜石 Obsidian；getSavedTheme 迁移 map 补 9 删除款 + 重指向 cat-*/v0.47.2 旧目标（深色残留不静默变浅）；theme.css 2469→1315 行。详见 §3.31。验证：tests/theme.test.mjs 重写 71 项 + 全套 8 套 + wx e2e 全绿 + 浏览器实测（面板 3 选项/默认/迁移/计算色/截图） |
@@ -703,7 +726,7 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 
 接手本项目时，按此顺序验证环境：
 
-1. `git pull` 拉最新 master，确认版本徽章为 v0.55.1（`chrome_extension/manifest.json` 的 `version`）
+1. `git pull` 拉最新 master，确认版本徽章为 v0.58.0（`chrome_extension/manifest.json` 的 `version`）
 2. 浏览器打开 `index.html`，配置 API（可用 DeepSeek `https://api.deepseek.com/v1` + `deepseek-chat` 测试）
 3. 依次点击 8 个 Tab，确认每个都能正常工作；在智能翻译生成一次译文、或在工作报告/邮件总结/AI 解析/AI 提示词生成一次结果后点「微信格式」，确认区域展开、内容无 `#`/`**` 残留且 emoji 正常；编辑译文/结果后区块应自动隐藏
 4. Chrome 加载 `chrome_extension/`（v0.25.11 起新增 `clipboardRead` 权限，加载/更新后需在扩展卡片点「重新加载」）：
@@ -715,8 +738,9 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 6. 切换主题（右下角面板 / 侧边栏右下角圆形按钮）→ 全部 8 个 Tab + 弹窗 + 网页版全部同步
 7. 英语学习句子模式（v0.47.1）：贴一句 ≤50 词英文 → 三个卡片（句子翻译 / 句式讲解 / 单词讲解）+ 提示行应显示「句子较短（N 词）：已对句中全部 M 个单词逐一讲解…」，难点词带「难点」徽章与展开的难点讲解；再贴一句 **>50 词的单句**（可含 `Mr.` / `U.S.` / `3.14` 验证不被误判成多句）→ 应仍走句子模式、提示行显示「句子较长（N 词）：已挑选 M 个重点/难点单词讲解…」；点该条历史回放，提示行词数应与学习时一致。≥3 句的长材料仍应走材料模式（全文翻译 + ≤20 词）。
 8. 三页输出语言（v0.53.0）：工作报告/邮件总结/AI 解析的输出语言下拉均应为 17 项（首项「跟随原文」）；邮件总结贴 >12000 字符 → 进度应显示「理解全文 x/y」（分块通读，而非首尾截断）；生成中点「取消生成」→ 应立即落定（toast「已取消生成」、按钮恢复）。
+9. 英语学习学习卡（v0.60.2）：输入区下方「学习卡」栏切「单词卡」→ 每行一个单词 → 生成 3 张不同风格可翻面卡（正面 word/IPA/词性/中文 + 配图，背面释义/两句例句/同义/地道提示）；切「句子卡」→ 每行一句 → 正面原句 + 配图、背面译文/句型/意群拆解/同义改写；点卡片翻面、点喇叭只朗读不翻面、顶部「已翻」进度变化；卡组标题下「语速」可选 1.2/1.0/0.9/0.8/0.7/0.6/0.5×，选后顶部滑杆同步、刷新保持、卡片朗读按该速率；点历史回放应恢复同一卡组与模式；复制结果应为卡片 Markdown，导出 MD/HTML 应含卡片内容。首屏 API 配置应默认收起（点击标题展开，aria-expanded 同步）；学习结果详细讲解应为卡片网格（宽屏两列、窄屏单列；词头/长翻译/整句单词讲解跨列），学习卡 deck 仍为三列。整页 root 字级 19px（正文/标签/输入明显比旧版大）；卡片应为 **420×575 ×3 列并排**（宽屏三列；窄屏 100%×575，2/1 自适应）、句子卡 680/720，配图 210px；一个单词/句子应出 3 张不同风格卡（核心/场景/拓展或结构/场景/升级），标题字体与页面文楷一致。整页字体应统一为霞鹜文楷 + Fraunces（无 Google Fonts 请求），背面喇叭用真实鼠标点能出声且不翻面。点「学习单词」后应自动在上方生成学习卡（开关默认开），卡片图片来自 Openverse 且无图时有渐变兜底。`node tests/learning-cards.test.mjs` 应 67 项全绿。
 
 ---
 
-**最后更新**：2026-11-30 · v0.55.1（插件配置启动同步修复：邮件总结/工作报告/英语学习补 request-config 启动握手 + initConfigSync 统一握手 + 工作报告扩展页权威读取 + english_learning 死 IIFE 修复；详见 §4 版本表与 §3.32）
+**最后更新**：2026-12-14 · v0.60.2（API 配置默认收起；学习结果 2 列卡片网格；主题只剩奶油/鎏金；学习卡 3 风格 × 420px 三列；卡组标题字体修复；v0.59.1 语速、v0.59.0 Fraunces/自动生成/配图、v0.58.1 字体/发音、v0.58.0 学习卡、v0.57.0 鎏金 Gilt 见 §3.35/§4）
 **参考文档**：`README.md` · `README_EN.md`（changelog 停在 v0.25.11，正文随版本更新，仍以中文版为准） · `ai_summary_prompt.md` · `translate_tool_prompts.txt`

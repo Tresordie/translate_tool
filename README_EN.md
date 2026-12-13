@@ -2,7 +2,7 @@
 
 > An online translation tool powered by LLM APIs, available as a web app and Chrome extension, supporting 30+ languages with text selection translation.
 
-![Version](https://img.shields.io/badge/version-0.55.1-blue)
+![Version](https://img.shields.io/badge/version-0.60.2-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **Language**: [中文](README.md) | English
@@ -19,7 +19,7 @@
 - **Original Format Preservation** — Fully preserves Markdown, HTML, code blocks, and other original formats with auto-formatting after translation
 - **Chrome Extension Fullscreen Mode** — New "fullscreen button" in popup top-right corner, opens full translation page in new tab (no height limit)
 - **Dynamic Popup Height** — Max height set to `screen.availHeight`, can drag to screen bottom
-- **3 Minimal Premium Themes with One-Click Switching** — Low-saturation Apple-style palette: light (Iris (default) / Cream) × dark (Obsidian), neutral layered backgrounds, restrained accent colors, Apple-style text ladder, hairline borders + soft diffuse shadows; floating panel in the bottom-right corner. v0.55.0 retired the 9 legacy themes (Verdant / Paper / Mist / Sky / Graphite / Slate / Midnight / Orbit / Nocturne); saved legacy settings auto-migrate to the nearest surviving theme (a dark choice never silently flips to light). **Depth system (v0.47.3)**: the 4-level shadow scale is hue-tinted per theme (`--shadow-tint-rgb`) with a contact + key + ambient-occlusion structure, plus bevel-top / bevel-bottom / inset-field / vignette tokens so controls and cards read as physical objects (idle → hover → pressed states)
+- **2 Minimal Premium Themes with One-Click Switching (v0.60.1)** — **Cream (light, default)** × **Gilt (dark)**, with neutral layered backgrounds, restrained accents, an Apple-style type ladder, hairline borders and soft diffuse shadows; the floating panel switches them instantly. **Gilt** keeps the warm near-black canvas, antique gold `#d3ad6a` and steel-sage `#8fa6a3`, with Instrument Serif + LXGW WenKai headings. Celadon, Pine and Obsidian were removed in v0.60.1; Iris was removed earlier. Saved settings auto-migrate to Cream or Gilt (light→Cream, dark→Gilt), preserving the light/dark choice. **Depth system (v0.47.3)**: hue-tinted 4-level shadows + bevel/inset/vignette tokens.
 - **Branded Title Typography** — Display font Sora (async loaded, falls back to Syne/Plus Jakarta Sans), gradient text + glow, clamp-based responsive sizing
 - **Typing Effect** — Translation results appear character by character for a smooth experience
 - **Translation History** — Auto-saves up to 20 recent translations with one-click recall
@@ -32,7 +32,8 @@
 - **One-click WeChat format** — Smart Translate (web + extension full page), Work Report, Email Summary, AI Parse, AI Prompts and WeChat Tools (AI summary) each have a "微信格式 / WeChat format" button that turns the AI output into plain text ready to paste into WeChat: emoji and structure are preserved while the Markdown that WeChat does not render (`#`, `**`, …) is removed (headings become level symbols, lists become `•`, task items `☑/☐`, tables become width-aligned text tables), and hidden characters that WeChat shows as boxes are stripped
 - **Work Report** — Built-in work report generator with AI one-click summary, WeChat-format conversion, history management, and date filtering; the summary output language supports 30 languages (fixes "English selected but Chinese produced"); **selectable summary templates** (v0.49.0): 8 templates beyond the default key-points summary — One-page Executive Summary / Five-section Weekly Report / KPT Retrospective / STAR Achievements / Meeting Minutes / Chart Data Summary / Fishbone Root-cause Analysis / Mind-map Outline, remembered across sessions and shown in summary history
 - **Task List** — Built-in task manager with add/complete/delete, priority levels, progress tracking, Markdown batch import/export (with checkbox syntax), Apple Reminders one-click import (URL Scheme + AppleScript file fallback), Google Calendar sync, and .ics calendar download
-- **English Learning Assistant** — Built-in English learning module with word study, full-text translation + difficult-word extraction for sentences/passages (up to 20 words, one card per word with a speaker button for one-click pronunciation), AI definitions, text-to-speech, learning history (restored exactly as studied), and note export
+- **English Learning Assistant** — Built-in English learning module with word study, full-text translation + difficult-word extraction for sentences/passages (up to 20 words, one card per word with a speaker button), AI definitions, text-to-speech, learning history (restored exactly as studied), and note export; **study cards (v0.58.0)** add flip-card decks for words and sentences: word cards (IPA/POS/scenario/gloss + meaning, two workplace examples, synonyms, native tip) and sentence cards (original sentence, natural translation, structure label, 2–4 key chunks, tone tip, alternative phrasings), with each word/sentence producing 3 style variants (core/context/expand; structure/context/upgrade), a 3-column 420px layout on wide screens and 2/1 below, click/Enter/Space flip, per-item audio, history replay and MD/HTML export, themed by the shared `--el-*` tokens
+- **Study cards v0.59.0** — card display font is bundled **Fraunces 600** (rounder, more memorable), while the page keeps only two families (WenKai body, Fraunces display); clicking "Learn word" now **auto-generates** word/sentence cards (toggle in the generator, default on, failures never hide the detailed result); each card carries an AI `imageQuery` used to fetch **CC0/public-domain** landscape photos from Openverse with a 30-day cache, falling back to a theme gradient + initial/quote when no image is available.
 - **Email Summary** — New 5th tab: paste email threads or upload local files (.txt/.md/.eml/.pdf); AI produces a professional four-section detailed summary (subject & background / timeline table / technical key points / risks & caveats) plus a responsibility-based To Do List (P0/P1/P2 priorities), with 30-language output, HTML/Markdown download, WeChat-format conversion, and history review & editing
   - **PDF Parsing** — Built-in pdf.js local parsing (up to 200MB) with automatic handling of huge files: reading progress indicator, early stop at text budget / page cap, per-page memory release
   - **Auto-Truncation for Oversized Content** — Over 60,000 characters, automatically keeps head & tail, omits and marks the middle — no manual splitting needed
@@ -46,7 +47,7 @@
 - **Text Selection Translation** — Select text on any webpage, a translation icon appears automatically
 - **Popup Translation Panel** — Click the toolbar icon for quick text translation
 - **Right-click Menu** — Select text and right-click to choose "AI Tool Box Translate"
-- **3 Minimal Premium Themes + Textured UI** — Shares the theme.css system with the web version: restrained low-saturation palette, glassmorphism cards, subtle noise background, themed depth shadows and physical pressed/hover states
+- **2 Minimal Premium Themes + Textured UI** — Shares the theme.css system with the web version: restrained low-saturation palette, glassmorphism cards, subtle noise background, themed depth shadows and physical pressed/hover states
 - **Deep Context-Aware Translation** — AI performs 5-step context analysis (domain/text type/tone/audience/intent) for precise translations
 - **Resizable Popup** — Drag any edge or corner to freely resize the popup (320–800px wide, 300–780px tall), size auto-saved
 - **Uninterrupted Translation** — Translation continues in background Service Worker even if popup closes; results auto-restored on reopen
@@ -125,7 +126,9 @@ translation_tool/
 ├── ai_prompts.html         # AI Prompts page (enter a requirement → generate a structured prompt)
 ├── ai_prompts.js           # AI Prompts page logic
 ├── install_url_scheme.sh     # Apple Reminders URL Scheme bridge installer
-├── theme.css               # Shared theme system (10 theme variable sets + depth tokens (hue-tinted shadows / bevel / inset / vignette) + per-page UI layers + glass cards/noise/ambient glow styles)
+├── theme.css               # Shared theme system (2 theme variable sets + depth tokens (hue-tinted shadows / bevel / inset / vignette) + per-page UI layers + glass cards/noise/ambient glow styles)
+├── learning-cards.css      # Study-card deck (word/sentence flip cards, theme-token driven; dual copy)
+├── fonts/                  # Gilt display fonts (Instrument Serif + LXGW WenKai GB2312 subset; one copy per root/extension)
 ├── theme.js                # Theme switcher / data-mode light-dark flag / iframe theme sync / legacy theme migration / MD preview binding
 ├── markdown.js             # Markdown renderer
 ├── md-editor.js            # Markdown editor component
@@ -183,7 +186,7 @@ In addition to the web version, this project includes a **Chrome browser extensi
 - **Popup Translation Panel** — Click the toolbar icon for quick text translation
 - **Text Selection Translation** — Select text on any webpage, a translation icon appears automatically
 - **Right-click Menu** — Select text and right-click to choose "LinguaFlow Translate"
-- **3 Minimal Premium Themes + Textured UI** — Shares the theme system with the web version: restrained low-saturation palette, glassmorphism cards, subtle noise background, themed depth shadows and physical pressed/hover states
+- **2 Minimal Premium Themes + Textured UI** — Shares the theme system with the web version: restrained low-saturation palette, glassmorphism cards, subtle noise background, themed depth shadows and physical pressed/hover states
 - **Resizable Popup** — Drag any edge or corner to resize (320–800px wide, 300–780px tall), auto-saved
 - **Uninterrupted Translation** — Background Service Worker continues translating even after popup closes; results auto-restored
 - **Translation History** — Auto-saves up to 20 entries with individual deletion and clear-all
@@ -214,7 +217,7 @@ In addition to the web version, this project includes a **Chrome browser extensi
 2. The side panel opens on the right edge of the window with 8 tabs: **Smart Translation / Work Report / Task List / English Learning / Email Summary / AI Parse / AI Prompts / WeChat Toolkit**
 3. Click any tab to switch modules instantly — each module is lazily loaded on first open to keep startup fast
 4. Configure your API in the side panel's **Settings** panel (gear icon) — the config syncs to the popup, fullscreen page and every module in real time
-5. Click the circular theme button in the bottom-right corner to switch between the 3 themes (Iris / Cream / Obsidian) directly inside the side panel — changes sync to every module in real time
+5. Click the circular theme button in the bottom-right corner to switch between the 2 themes (Cream / Gilt) directly inside the side panel — changes sync to every module in real time
 
 ## 📋 Browser Compatibility
 
@@ -224,6 +227,33 @@ In addition to the web version, this project includes a **Chrome browser extensi
 - Safari 15+
 
 ## 📝 Changelog
+
+### v0.60.2 (2026-12-14)
+- **API config collapsed by default** — `#apiConfig-content` starts collapsed on load/refresh; clicking the section header (or Enter/Space) expands it, with `aria-expanded` kept in sync.
+- **Result section as cards** — the detailed result area is now a responsive card grid (2 columns on wide screens, 1 below 960px); word header, long translation and full sentence-word explanation span both columns. The study-card deck keeps its own 3-column layout and is not affected.
+- **Verification** — `tests/learning-cards.test.mjs` 64→**67**; browser-checked collapsed height 0, expand on click, 6 result cards in two 643px columns.
+### v0.60.1 (2026-12-14)
+- **Themes reduced to 2** — Celadon, Pine and Obsidian removed on feedback; only **Cream (default)** and **Gilt** remain. Legacy `lf-celadon`/`lf-pine`/`lf-obsidian` settings migrate to Cream or Gilt (light→Cream, dark→Gilt), and `:root` is back to Cream.
+- **Three style variants per input** — each word/sentence now generates **3 cards with different content** (word: core/context/expand; sentence: structure/context/upgrade). Wide screens show **420px × 3 columns**, below that 2/1; each card has a style chip, its own image and pronunciation. Max 3 inputs (9 cards).
+- **Deck title font fix** — the red-boxed "学习卡 / 单词卡 · N 张 · 3 种风格" heading now uses the page WenKai family instead of falling back to Songti; card display type stays Fraunces.
+- **Verification** — theme 78, learning-cards 64; browser-checked 2 options, 3 cards in one row, style chips, 420px columns, title font.
+
+### v0.60.0 (2026-12-14)
+- **Iris removed; Celadon (light, default) and Pine (dark) added** (v0.60.1 later removed Celadon/Pine/Obsidian, keeping only Cream/Gilt) — five themes at the time (light: Celadon/Cream; dark: Pine/Gilt/Obsidian). Celadon = moon-paper `#f0f5f1` × celadon green `#2f7a68` × copper `#b07a58`; Pine = pine-ink `#0c1411` × jade `#8fbfa8` × smoked copper `#c99a6d`. Both use serif headings, hairline cards, paper/pine texture and strict WCAG contrast; `:root` and migration now default to `lf-celadon`, and legacy `lf-iris` migrates automatically.
+- **English Learning readability** — root type 16→**19px**, wrapper 15→19px; study cards 340×444 → **460×560** (sentence 680/720), media 148→210px, word/IPA/back text enlarged; long words get a ≤520px size fallback; card images +8% brightness.
+- **Verification** — `tests/theme.test.mjs` **99**, `tests/learning-cards.test.mjs` **61**; browser-checked 5 options (no Iris), Celadon default, Celadon/Pine at 1440/390, card 460×560/336×560, 19px type, reload/migration.
+
+### v0.59.1 (2026-12-13)
+- **Adjustable card speech rate (0.5×–1.2×)** — a "rate" select under the deck title (1.2/1.0/0.9/0.8/0.7/0.6/0.5×) controls word cards, sentence cards, per-example speakers and auto decks. Changes sync the main pronunciation slider and every deck, persist in `englishCardRate`, and survive reload/auto-regeneration. `tests/learning-cards.test.mjs` 57→60 checks; 0.8×/0.6× verified via `utterance.rate`.
+
+### v0.59.0 (2026-12-13)
+- **Study cards: font, auto-generation, images (both copies)** — card display font switched to bundled **Fraunces 600** (35 KB, OFL 1.1); the English Learning page now keeps only two families: LXGW WenKai for body and Fraunces for display/cards. A new **"auto-generate after query"** toggle (default on, persisted) runs after "Learn word" finishes: it infers word vs sentence mode, renders the deck above the detailed result, and offers a "regenerate" action; turning it off keeps the old single-request flow. Each card now carries an AI-produced `imageQuery`; the client searches **Openverse** for CC0/public-domain images, filters landscape/size, caches for 30 days, and falls back to the theme gradient + letter/quote when no image is available. Verified with real word/sentence queries, Openverse images in Gilt/mobile, and the auto toggle; `tests/learning-cards.test.mjs` 49→57 checks.
+
+### v0.58.1 (2026-12-13)
+- **English Learning: unified typography + working card pronunciation (both copies)** — the page now uses two bundled fonts only: LXGW WenKai for body/controls and Instrument Serif for headings/display (IPA keeps Inter/Segoe UI for phonetic coverage). The Google Fonts link was removed, and the WenKai subset now includes ASCII/Latin/symbols (3,960 chars, 887 KB), so Chinese and English never fall back to YaHei/Segoe UI on offline or mainland networks. **Pronunciation:** flipped cards now assign `pointer-events` only to the visible face, so the back-face speaker is no longer covered by the front index and no longer flips the card when clicked; card audio forces `en-US` and prefers an English system voice, falls back to the available voice with a one-time install hint, and `speakSlowly` shares the same selection. Verified with real mouse clicks on word/sentence cards in Gilt/Iris at 1440/390; `tests/learning-cards.test.mjs` 42→49 checks.
+
+### v0.58.0 (2026-12-13)
+- **English Learning: study cards for words and sentences (both copies + `learning-cards.css`)** — a mode switch (Word / Sentence) and "Generate study cards" button sit under the input. Cards flip on click/Enter/Space, carry per-item audio, a flipped-progress meter, and generate 3 style variants per input (core/context/expand or structure/context/upgrade) in a 3-column 420px layout on wide screens, 2/1 below. Word cards show the word, IPA/POS/scenario/gloss on the front and meaning, two workplace examples, synonyms and a native tip on the back. Sentence cards show the sentence on the front and natural translation, structure label, 2–4 key chunks, tone tip and alternative phrasings on the back. AI returns strict JSON (`{kind:'cards',mode,cards}`); cards replay from history, copy as Markdown, and export in history MD/HTML. All colors use theme tokens (Cream/Gilt). New `tests/learning-cards.test.mjs` (42 checks) locks dual-copy parity, prompts, rendering and export wiring.
 
 ### v0.25.11 (2026-09-11)
 - **New: one-click "WeChat format" in four modules (Work Report / Email Summary / AI Parse / AI Prompts)** — a "微信格式" button in the result button row converts the AI output into plain text shown in a new region below the result, with its own Copy button, ready to paste into WeChat. WeChat does not render Markdown, so syntax markers are removed while emoji and structure are kept: headings drop `#` but keep their emoji, unordered lists become `•`, task items become `☑/☐`, bold numbering `**1. Title** detail` becomes "1. Title: detail", quotes become 「」, tables become "value | value", links become "text (url)". Emoji are processed at string level (surrogate pairs are never split) and only characters WeChat renders as boxes/ghosts are removed (variation selectors `U+FE0E/FE0F`, zero-width joiner `U+200D`, enclosing keycap `U+20E3`); code-block bodies are kept verbatim without indentation so generated prompts stay usable. The converter lives in the shared `markdown.js` (`window.markdownToWechat`) used by both the web app and the extension copies.

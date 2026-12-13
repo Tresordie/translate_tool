@@ -7,9 +7,6 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>AI Tool Box · 英语学习助手</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=Noto+Sans:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Sans+JP:wght@300;400;500;700&family=Noto+Sans+KR:wght@300;400;500;700&family=Noto+Sans+Arabic:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Noto+Sans+Devanagari:wght@300;400;500;600;700&family=Noto+Sans+Bengali:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <style>
         /* ============================================================
@@ -580,6 +577,7 @@
             .el-btn:hover, .el-preset-card:hover, .el-history-item:hover { transform: none; }
         }
     </style>
+    <link rel="stylesheet" href="learning-cards.css?v=0.60.0">
 </head>
 <body>
     <div class="el-wrapper">
@@ -593,16 +591,16 @@
             </div>
 
             <div class="el-section">
-                <div class="el-section-header" id="apiConfigHeader">
+                <div class="el-section-header" id="apiConfigHeader" role="button" tabindex="0" aria-expanded="false" aria-controls="apiConfig-content">
                     <h2 class="el-section-title">
                         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                         API 配置
                     </h2>
-                    <button class="el-toggle-btn" id="apiConfig-icon" type="button">
+                    <button class="el-toggle-btn collapsed" id="apiConfig-icon" type="button" aria-expanded="false" aria-controls="apiConfig-content">
                         <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
                     </button>
                 </div>
-                <div class="el-section-content" id="apiConfig-content">
+                <div class="el-section-content collapsed" id="apiConfig-content">
                     <div class="el-info-banner">
                         <div class="el-info-banner-title">
                             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
@@ -686,6 +684,26 @@
                 </div>
                 <div class="el-input-area">
                     <div id="wordInput" class="el-md-editor"></div>
+                </div>
+                <div class="el-card-maker">
+                    <div class="el-card-maker-text">
+                        <span class="el-card-maker-kicker">学习卡</span>
+                        <span class="el-card-maker-hint" id="cardModeHint">输入单词或短语，每行一个 · 每个词 3 张风格卡（最多 3 个）</span>
+                    </div>
+                    <div class="el-card-maker-controls">
+                        <label class="el-card-auto" title="查询单词或句子后自动生成一套学习卡">
+                            <input type="checkbox" id="autoCardsToggle" checked>
+                            <span>查询后自动生成</span>
+                        </label>
+                        <div class="el-card-seg" role="group" aria-label="学习卡类型">
+                            <button type="button" class="el-card-seg-btn active" data-card-mode="word">单词卡</button>
+                            <button type="button" class="el-card-seg-btn" data-card-mode="sentence">句子卡</button>
+                        </div>
+                        <button class="el-btn el-btn-primary" id="makeCardsBtn">
+                            <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
+                            生成学习卡
+                        </button>
+                    </div>
                 </div>
                 <div class="el-md-preview-panel" id="mdPreviewPanel" style="display:none;">
                     <div class="el-md-preview-header">
@@ -808,6 +826,19 @@
             <div class="el-loading" id="loading" style="display: none;">
                 <div class="el-spinner"></div>
                 <p class="el-loading-text">正在获取学习内容...</p>
+            </div>
+
+            <div class="el-section" id="autoCardsSection" style="display: none;">
+                <div class="el-section-header">
+                    <h2 class="el-section-title">
+                        <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
+                        学习卡<span class="el-auto-badge">自动</span>
+                    </h2>
+                    <div class="el-result-actions">
+                        <button type="button" class="el-btn el-btn-sm el-btn-ghost" id="autoCardsRefreshBtn" title="重新生成自动学习卡">换一批</button>
+                    </div>
+                </div>
+                <div id="autoCardsContent"></div>
             </div>
 
             <div class="el-section" id="resultSection" style="display: none;">

@@ -1,6 +1,6 @@
 /**
- * theme.js — AI Tool Box 主题切换系统（极简高级感 · 3 款）
- * 功能: 主题切换UI（浅色/深色两组，默认 lf-iris）、localStorage持久化、
+ * theme.js — AI Tool Box 主题切换系统（极简高级感 · 2 款）
+ * 功能: 主题切换UI（浅色/深色两组，默认 lf-cream）、localStorage持久化、
  *      data-mode 明暗标记、iframe跨页面同步、旧版 Catppuccin 主题自动迁移
  * 用法: 在页面底部引入 <script src="theme.js"></script> 即可自动注入切换器
  */
@@ -8,21 +8,20 @@
   'use strict';
 
   var STORAGE_KEY = 'linguaflow_theme';
-  var DEFAULT_THEME = 'lf-iris';
+  var DEFAULT_THEME = 'lf-cream';
 
-  /* 主题分组：浅色 × 深色（极简高级感），默认 lf-iris；v0.55.0 精简为 3 款（删除 9 款旧主题，残留选择走迁移表） */
+  /* 主题分组：浅色 × 深色，默认 lf-cream；v0.60.1 只保留奶油/鎏金 2 款 */
   var THEME_GROUPS = [
     {
       label: '浅色',
       themes: [
-        { id: 'lf-iris', name: '靛蓝 · Iris', desc: '浅色 · 净白×靛蓝·克制高级（默认）' },
-        { id: 'lf-cream', name: '奶油 · Cream', desc: '浅色 · 暖调米白×焦糖棕' }
+        { id: 'lf-cream', name: '奶油 · Cream', desc: '浅色 · 暖调米白×焦糖棕（默认）' }
       ]
     },
     {
       label: '深色',
       themes: [
-        { id: 'lf-obsidian', name: '曜石 · Obsidian', desc: '深色 · 深石墨×靛紫·琥珀' }
+        { id: 'lf-gilt', name: '鎏金 · Gilt', desc: '深色 · 墨黑×古金·衬线雅致' }
       ]
     }
   ];
@@ -33,7 +32,7 @@
     THEMES = THEMES.concat(THEME_GROUPS[g].themes);
   }
 
-  var DARK_THEMES = { 'lf-obsidian': 1 };
+  var DARK_THEMES = { 'lf-gilt': 1 };
 
   function getSavedTheme() {
     var saved;
@@ -41,18 +40,17 @@
     /* 旧版 Catppuccin 主题迁移：老用户已保存的主题自动落到同明暗的新主题 */
     if (saved && saved !== 'null') {
       var map = {
-        /* v0.55.0 删除的 9 款主题兜底迁移：浅色落 iris/cream，深色统一落 obsidian（目标必须是现存 id） */
-        'lf-verdant': 'lf-iris', 'lf-paper': 'lf-cream', 'lf-mist': 'lf-cream', 'lf-sky': 'lf-iris',
-        'lf-graphite': 'lf-obsidian', 'lf-slate': 'lf-obsidian', 'lf-midnight': 'lf-obsidian',
-        'lf-orbit': 'lf-obsidian', 'lf-nocturne': 'lf-obsidian',
-        /* 旧版 Catppuccin 主题迁移（目标随 v0.55.0 精简重定向到现存主题） */
-        'cat-mocha': 'lf-obsidian', 'cat-mocha-mauve': 'lf-obsidian', 'cat-mocha-green': 'lf-obsidian',
-        'cat-macchiato': 'lf-obsidian', 'cat-macchiato-mauve': 'lf-obsidian', 'cat-macchiato-teal': 'lf-obsidian',
-        'cat-frappe': 'lf-obsidian', 'cat-frappe-mauve': 'lf-obsidian', 'cat-frappe-green': 'lf-obsidian',
+        /* 已删除主题兜底迁移：浅色 → cream，深色 → gilt（保留明暗，不静默变浅） */
+        'lf-iris': 'lf-cream', 'lf-celadon': 'lf-cream',
+        'lf-verdant': 'lf-cream', 'lf-paper': 'lf-cream', 'lf-mist': 'lf-cream', 'lf-sky': 'lf-cream',
+        'lf-pine': 'lf-gilt', 'lf-obsidian': 'lf-gilt',
+        'lf-graphite': 'lf-gilt', 'lf-slate': 'lf-gilt', 'lf-midnight': 'lf-gilt', 'lf-orbit': 'lf-gilt', 'lf-nocturne': 'lf-gilt',
+        'cat-mocha': 'lf-gilt', 'cat-mocha-mauve': 'lf-gilt', 'cat-mocha-green': 'lf-gilt',
+        'cat-macchiato': 'lf-gilt', 'cat-macchiato-mauve': 'lf-gilt', 'cat-macchiato-teal': 'lf-gilt',
+        'cat-frappe': 'lf-gilt', 'cat-frappe-mauve': 'lf-gilt', 'cat-frappe-green': 'lf-gilt',
         'cat-latte': 'lf-cream', 'cat-latte-mauve': 'lf-cream', 'cat-latte-pink': 'lf-cream',
-        /* v0.47.2 试制后又删除的 6 款主题 id 兜底迁移 */
         'lf-dawn': 'lf-cream', 'lf-polar': 'lf-cream', 'lf-washi': 'lf-cream',
-        'lf-tokyo': 'lf-obsidian', 'lf-forest': 'lf-obsidian', 'lf-rose': 'lf-obsidian'
+        'lf-tokyo': 'lf-gilt', 'lf-forest': 'lf-gilt', 'lf-rose': 'lf-gilt'
       };
       if (map.hasOwnProperty(saved)) {
         try { localStorage.setItem(STORAGE_KEY, map[saved]); } catch (e) {}

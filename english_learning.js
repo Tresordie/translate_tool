@@ -76,6 +76,15 @@
 
         // 当前展示结果对应的 Markdown 原文（结果区复制 / 微信格式转换用）
         let currentResultMd = '';
+        let autoCardLastText = '';
+        let cardRate = 1;
+        try {
+            const savedRate = parseFloat(localStorage.getItem('englishCardRate'));
+            if (isFinite(savedRate) && savedRate >= 0.5 && savedRate <= 2) cardRate = savedRate;
+        } catch (e) {}
+
+        // 学习卡当前类型：word（单词卡）/ sentence（句子卡）
+        let currentCardMode = 'word';
 
         // ===== MdEditor helpers =====
         let _mdPreviewOpen = false;
@@ -279,14 +288,13 @@
         function toggleSection(sectionId) {
             const content = document.getElementById(`${sectionId}-content`);
             const icon = document.getElementById(`apiConfig-icon`);
-            
-            if (content.classList.contains('collapsed')) {
-                content.classList.remove('collapsed');
-                icon.classList.remove('collapsed');
-            } else {
-                content.classList.add('collapsed');
-                icon.classList.add('collapsed');
-            }
+            const header = document.getElementById(`${sectionId}Header`);
+            if (!content || !icon) return;
+            const opening = content.classList.contains('collapsed');
+            content.classList.toggle('collapsed', !opening);
+            icon.classList.toggle('collapsed', !opening);
+            icon.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            if (header) header.setAttribute('aria-expanded', opening ? 'true' : 'false');
         }
 
         document.addEventListener('DOMContentLoaded', function() {
@@ -348,22 +356,59 @@
             }
         }
 
-        function speakText(text) {
+        function pickVoice(voices, wantLang) {
+            const prefix = String(wantLang || 'en-US').split('-')[0].toLowerCase();
+            const sel = document.getElementById('voiceSelect');
+            const selected = sel ? voices.find(v => v.name === sel.value) : null;
+            // 选中音色与目标语言一致才用；否则优先找目标语言的系统音色
+            if (selected && selected.lang.toLowerCase().startsWith(prefix)) return selected;
+            const matched = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+            if (matched) return matched;
+            return selected || null;
+        }
+
+        const CARD_RATE_OPTIONS = [1.2, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5];
+
+        function applyCardRate(rate, source) {
+            const r = Number(rate);
+            if (!isFinite(r)) return;
+            cardRate = Math.min(2, Math.max(0.5, r));
+            try { localStorage.setItem('englishCardRate', String(cardRate)); } catch (e) {}
+            const slider = document.getElementById('rateSlider');
+            if (slider && Number(slider.value) !== cardRate) slider.value = cardRate;
+            const rv = document.getElementById('rateValue');
+            if (rv) rv.textContent = cardRate.toFixed(1) + 'x';
+            document.querySelectorAll('.el-deck-rate').forEach(function (sel) {
+                if (sel !== source) sel.value = cardRate.toFixed(1);
+            });
+        }
+
+        function speakText(text, langOverride, rateOverride) {
             if (!text) return;
             stopSpeaking();
 
-            const utterance = new SpeechSynthesisUtterance(text);
+            const wantLang = langOverride || getSelectedLang();
             const voices = speechSynthesis.getVoices();
-            const selectedVoice = voices.find(v => v.name === document.getElementById('voiceSelect').value);
-            if (selectedVoice) {
-                utterance.voice = selectedVoice;
-                utterance.lang = selectedVoice.lang;
+            const voice = pickVoice(voices, wantLang);
+            const utterance = new SpeechSynthesisUtterance(text);
+            if (voice) {
+                utterance.voice = voice;
+                utterance.lang = voice.lang;
             } else {
-                utterance.lang = getSelectedLang();
+                utterance.lang = wantLang;
             }
-            
-            utterance.rate = parseFloat(document.getElementById('rateSlider').value);
+            utterance.rate = (typeof rateOverride === 'number')
+                ? rateOverride
+                : parseFloat(document.getElementById('rateSlider').value);
             try { speechSynthesis.speak(utterance); } catch(e) { console.warn("[EL] speak:", e.message); }
+
+            // 无英文音色时给出可操作提示（仍会用可用音色尽量读出来）
+            if (/^en/i.test(wantLang) && !voices.some(v => v.lang.toLowerCase().startsWith('en'))) {
+                if (!window.__elNoEnglishVoiceWarned) {
+                    window.__elNoEnglishVoiceWarned = true;
+                    showError('系统未安装英文语音包，已用可用语音朗读；可在 Windows 设置 → 时间和语言 → 语言 → 英语(美国) → 语音 中安装');
+                }
+            }
         }
 
         function speakWord() {
@@ -377,25 +422,13 @@
         function speakSlowly() {
             const word = wordEditor.getMarkdown().trim();
             if (!word) return;
-            stopSpeaking();
-            
-            const utterance = new SpeechSynthesisUtterance(word);
-            const voices = speechSynthesis.getVoices();
-            const selectedVoice = voices.find(v => v.name === document.getElementById('voiceSelect').value);
-            if (selectedVoice) {
-                utterance.voice = selectedVoice;
-                utterance.lang = selectedVoice.lang;
-            } else {
-                utterance.lang = getSelectedLang();
-            }
-            
-            utterance.rate = 0.6;
-            try { speechSynthesis.speak(utterance); } catch(e) { console.warn("[EL] speak:", e.message); }
+            speakText(word, null, 0.6);
         }
 
         document.getElementById('rateSlider').addEventListener('input', function() {
-            document.getElementById('rateValue').textContent = parseFloat(this.value).toFixed(1) + 'x';
+            applyCardRate(this.value);
         });
+        applyCardRate(cardRate);
 
         // Re-filter voices when language changes
         var langSelectEl = document.getElementById('langSelect');
@@ -406,11 +439,18 @@
         }
 
         function saveToStorage() {
+            const autoSection = document.getElementById('autoCardsSection');
+            const autoContent = document.getElementById('autoCardsContent');
+            const autoDeck = autoContent ? autoContent.querySelector('.el-deck') : null;
             const data = {
                 wordInput: wordEditor.getMarkdown(),
                 resultContent: document.getElementById('resultContent').innerHTML,
                 resultSectionVisible: document.getElementById('resultSection').style.display !== 'none',
-                resultMarkdown: currentResultMd
+                resultMarkdown: currentResultMd,
+                autoCardsVisible: !!(autoSection && autoSection.style.display !== 'none' && autoContent && autoContent.innerHTML),
+                autoCardsContent: autoContent ? autoContent.innerHTML : '',
+                autoCardsMode: autoDeck ? autoDeck.getAttribute('data-card-mode') : '',
+                autoCardsText: autoCardLastText || ''
             };
             localStorage.setItem('englishLearningData', JSON.stringify(data));
             elRelayRecord('englishLearningData', data);
@@ -423,9 +463,35 @@
                 wordEditor.setMarkdown(data.wordInput || '');
                 currentResultMd = data.resultMarkdown || '';
                 if (data.resultSectionVisible && data.resultContent) {
-                    document.getElementById('resultContent').innerHTML = data.resultContent;
+                    const restored = document.getElementById('resultContent');
+                    restored.innerHTML = data.resultContent;
+                    restored.className = restored.querySelector('.el-deck') ? '' : 'el-result-grid';
                     document.getElementById('resultSection').style.display = 'block';
+                    const deck = document.querySelector('#resultContent .el-deck');
+                    if (deck) {
+                        const dMode = deck.getAttribute('data-card-mode');
+                        setCardMode(dMode);
+                        hydrateCardImages(document.getElementById('resultContent'), dMode, []);
+                    }
+                    updateCardProgress();
                 }
+                if (data.autoCardsVisible && data.autoCardsContent) {
+                    const aSec = document.getElementById('autoCardsSection');
+                    const aContent = document.getElementById('autoCardsContent');
+                    if (aSec && aContent) {
+                        aSec.style.display = 'block';
+                        aContent.innerHTML = data.autoCardsContent;
+                        autoCardLastText = data.autoCardsText || '';
+                        const aDeck = aContent.querySelector('.el-deck');
+                        if (aDeck) {
+                            const aMode = aDeck.getAttribute('data-card-mode') || data.autoCardsMode || 'word';
+                            hydrateCardImages(aContent, aMode, []);
+                            updateCardProgress(aContent);
+                        }
+                    }
+                }
+                // 恢复的卡片 HTML 里 select 是生成时的值，按持久化语速统一刷新
+                applyCardRate(cardRate);
             }
         }
 
@@ -530,6 +596,618 @@
             return count;
         }
 
+        // ===== 学习卡（单词卡 / 句子卡） v0.58.0 =====
+        const CARD_MAX = 3;
+        const CARD_STYLES = {
+            word: [
+                { id: 'core', label: '核心' },
+                { id: 'context', label: '场景' },
+                { id: 'expand', label: '拓展' }
+            ],
+            sentence: [
+                { id: 'structure', label: '结构' },
+                { id: 'context', label: '场景' },
+                { id: 'upgrade', label: '升级' }
+            ]
+        };
+
+        function cardStyleLabel(mode, style) {
+            const list = CARD_STYLES[mode] || CARD_STYLES.word;
+            const hit = list.find(function (x) { return x.id === style; });
+            return hit ? hit.label : '';
+        }
+
+        function setCardMode(mode) {
+            currentCardMode = mode === 'sentence' ? 'sentence' : 'word';
+            document.querySelectorAll('.el-card-seg-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-card-mode') === currentCardMode);
+            });
+            const inputEl = document.getElementById('wordInput');
+            if (inputEl && inputEl.tagName === 'TEXTAREA') {
+                inputEl.placeholder = currentCardMode === 'word'
+                    ? '输入英文单词或短语，每行一个，例如: deadline / leverage'
+                    : '输入英文句子，每行一句，例如: We are up against a hard deadline.';
+            }
+            const hint = document.getElementById('cardModeHint');
+            if (hint) {
+                hint.textContent = currentCardMode === 'word'
+                    ? '输入单词或短语，每行一个 · 每个词 3 张风格卡（最多 3 个）'
+                    : '输入英文句子，每行一句 · 每句 3 张风格卡（最多 3 个）';
+            }
+        }
+
+        function splitCardWords(text) {
+            const raw = String(text || '').split(/\r?\n|[,，;；、]/);
+            const seen = new Set();
+            const out = [];
+            raw.forEach(function (part) {
+                let w = part.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '').trim();
+                w = w.replace(/^["'“”]+|["'“”]+$/g, '').trim();
+                if (!w) return;
+                const k = w.toLowerCase();
+                if (seen.has(k)) return;
+                seen.add(k);
+                out.push(w);
+            });
+            return out;
+        }
+
+        function splitCardSentences(text) {
+            const out = [];
+            String(text || '').split(/\r?\n/).forEach(function (line) {
+                const s = line.trim();
+                if (!s) return;
+                let start = 0;
+                const re = /[.!?…]+["'”’)\]]*/g;
+                let m;
+                while ((m = re.exec(s)) !== null) {
+                    const end = m.index + m[0].length;
+                    const next = s.slice(end);
+                    if (next && !/^\s/.test(next)) continue;
+                    if (next && /^\s*[a-z,;]/.test(next)) continue;
+                    const token = m[0].replace(/["'”’)\]]+$/, '');
+                    if (/^\.{2,}$/.test(token) || /^…+$/.test(token)) continue;
+                    const wm = s.slice(0, m.index + 1).match(/([A-Za-z][A-Za-z.]*)\.$/);
+                    if (wm) {
+                        const w = wm[1].toLowerCase();
+                        if (SENT_ABBR.has(w) || /^[a-z](\.[a-z])+$/.test(w)) continue;
+                    }
+                    out.push(s.slice(start, end).trim());
+                    start = end;
+                }
+                const rest = s.slice(start).trim();
+                if (rest) out.push(rest);
+            });
+            return out;
+        }
+
+        function buildCardItems(mode, text) {
+            const items = mode === 'word' ? splitCardWords(text) : splitCardSentences(text);
+            if (!items.length) throw new Error(mode === 'word' ? '请先输入单词或短语' : '请先输入英文句子');
+            if (!/[A-Za-z]/.test(items.join(' '))) throw new Error('请输入英文单词或句子');
+            if (mode === 'word' && items.some(w => countWords(w) > 8)) {
+                throw new Error('这看起来是句子；整句学习请切换到「句子卡」');
+            }
+            if (items.length > CARD_MAX) {
+                throw new Error('一次最多 ' + CARD_MAX + ' 个单词/句子（每个生成 3 张风格卡），当前有 ' + items.length + ' 条');
+            }
+            return items;
+        }
+
+        function buildCardPrompt(mode, items) {
+            const list = items.map((t, i) => (i + 1) + '. ' + t).join('\n');
+            if (mode === 'word') {
+                return '请为下面每个单词或短语各制作 3 张不同风格的学习卡（共 ' + (items.length * 3) + ' 张；每个输入连续输出 core / context / expand 三张，顺序与输入一致，不增不减）：\n' + list +
+                    '\n\n要求：\n' +
+                    '1. 每个输入必须连续返回 3 个对象，style 依次为 "core"、"context"、"expand"；word 与输入完全一致（保留短语空格），不合并、不遗漏。\n' +
+                    '2. core 核心卡：cn 不超过 8 个字，meaning 不超过 30 个字，sents 恰好 1 句最典型例句，tip 给一句记忆点；tag 是 2–4 个字的真实使用场景（如「会议 · 议程」），不要写「核心」。\n' +
+                    '3. context 场景卡：给 2 个高频职场搭配/用法，sents 恰好 2 句不同场景例句（Slack / 邮件 / 会议），tip 讲语气或使用边界；tag 要换一个更具体的场景。\n' +
+                    '4. expand 拓展卡：给词族、近反义或易混词，sents 恰好 2 句进阶例句，tip 讲易错点或语体差异；tag 换第三个场景或主题。\n' +
+                    '5. 三张卡的 meaning、sents、tip、syn 不得照抄；目标词必须在每句例句中原样出现；内容各有侧重，但 word / ipa / pos 必须一致。ipa 用美式音标 /…/，pos 用 n. / v. / adj. / adv. / phr. v. 等。\n' +
+                    '6. 每张卡给不同的 imageQuery：2–5 个英文具体名词，分别匹配该卡侧重的画面（核心→实物/动作；场景→办公室/会议；拓展→书写/对比/词族），不要文字、logo、抽象词。\n' +
+                    '只返回一个 JSON 对象，不要 markdown 代码围栏、不要任何解释：\n' +
+                    '{"kind":"cards","mode":"word","cards":[{"word":"","style":"core","ipa":"","pos":"","tag":"","cn":"","meaning":"","sents":[{"en":"","cn":""}],"tip":"","syn":"","imageQuery":""}]}';
+            }
+            return '请为下面每个英语句子各制作 3 张不同风格的学习卡（共 ' + (items.length * 3) + ' 张；每个输入连续输出 structure / context / upgrade 三张，顺序与输入一致，不增不减）：\n' + list +
+                '\n\n要求：\n' +
+                '1. 每个输入必须连续返回 3 个对象，style 依次为 "structure"、"context"、"upgrade"；sentence 必须逐字保留输入句（大小写、标点都不改），不要合并或改写。\n' +
+                '2. structure 结构卡：translation 给自然译文；structure 给「句型 · 时态」标签；chunks 给 2–4 个关键意群（text 必须原样出现在 sentence 中），note 不超过 30 字；tip 讲语法或易错点；alts 给 1 个同义改写。\n' +
+                '3. context 场景卡：translation 换一种更口语的说法；structure 写「场景 · 使用场合」；chunks 选 2–4 个体现语气的片段；tip 讲潜台词、礼貌程度或使用边界；alts 给 2 个同义改写。\n' +
+                '4. upgrade 升级卡：translation 给更精炼的译文；structure 写「升级 · 正式/简洁/高级」；chunks 选 2–4 个升级表达；tip 讲升级后的语气差异或易错点；alts 给 2 个更正式或更地道的改写。\n' +
+                '5. 三张卡的 translation、chunks、tip、alts 不得照抄；各有侧重，但 sentence 必须一致。\n' +
+                '6. 每张卡给不同的 imageQuery：2–4 个英文具体名词，分别匹配该卡侧重（结构→会议白板；场景→办公室/通勤；升级→正式邮件/演示），不要文字、logo、抽象词。\n' +
+                '只返回一个 JSON 对象，不要 markdown 代码围栏、不要任何解释：\n' +
+                '{"kind":"cards","mode":"sentence","cards":[{"sentence":"","style":"structure","translation":"","structure":"","chunks":[{"text":"","note":""}],"tip":"","alts":[],"imageQuery":""}]}';
+        }
+
+        function parseCardPayload(content) {
+            let s = String(content || '').trim();
+            s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+            try { return JSON.parse(s); } catch (e) {}
+            const om = s.match(/\{[\s\S]*\}/);
+            if (om) { try { return JSON.parse(om[0]); } catch (e) {} }
+            const am = s.match(/\[[\s\S]*\]/);
+            if (am) { try { return { cards: JSON.parse(am[0]) }; } catch (e) {} }
+            return null;
+        }
+
+        function cardStr(v) { return typeof v === 'string' ? v.trim() : ''; }
+
+        // 无 imageQuery 时的兜底：取句子里的实词，或直接用单词本身
+        const IMG_STOP = new Set(('a an the and or but if so to of in on at for with from by as is are was were be been being this that these those it its we our you your they their he she his her i me my not no do does did have has had will would can could should may might must very just about after before over under into out up down than then there here what which who whom whose when where why how').split(' '));
+        function fallbackImageQuery(text) {
+            const words = String(text || '').toLowerCase().replace(/[^a-z0-9'\-\s]/g, ' ').split(/\s+/)
+                .filter(w => w.length > 2 && !IMG_STOP.has(w));
+            return words.slice(0, 5).join(' ');
+        }
+
+        function normalizeCard(mode, card, fallback, styleFallback) {
+            if (!card || typeof card !== 'object') return null;
+            if (mode === 'word') {
+                const word = cardStr(card.word) || fallback;
+                if (!word) return null;
+                const sents = (Array.isArray(card.sents) ? card.sents : [])
+                    .filter(x => x && cardStr(x.en))
+                    .slice(0, 2)
+                    .map(x => ({ en: cardStr(x.en), cn: cardStr(x.cn) }));
+                return {
+                    word: word,
+                    ipa: cardStr(card.ipa),
+                    pos: cardStr(card.pos),
+                    tag: cardStr(card.tag),
+                    cn: cardStr(card.cn),
+                    meaning: cardStr(card.meaning),
+                    sents: sents,
+                    tip: cardStr(card.tip),
+                    syn: cardStr(card.syn),
+                    style: cardStr(card.style) || styleFallback || '',
+                    imageQuery: cardStr(card.imageQuery) || cardStr(card.image_query) || word
+                };
+            }
+            const sentence = cardStr(card.sentence) || fallback;
+            if (!sentence) return null;
+            const chunks = (Array.isArray(card.chunks) ? card.chunks : [])
+                .filter(x => x && cardStr(x.text))
+                .slice(0, 4)
+                .map(x => ({ text: cardStr(x.text), note: cardStr(x.note) }));
+            const alts = (Array.isArray(card.alts) ? card.alts : [])
+                .map(cardStr).filter(Boolean).slice(0, 2);
+            return {
+                sentence: sentence,
+                translation: cardStr(card.translation),
+                structure: cardStr(card.structure),
+                chunks: chunks,
+                tip: cardStr(card.tip),
+                alts: alts,
+                style: cardStr(card.style) || styleFallback || '',
+                imageQuery: cardStr(card.imageQuery) || cardStr(card.image_query) || fallbackImageQuery(sentence)
+            };
+        }
+
+        function fcAttr(v) {
+            return escapeHtml(v).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function highlightCardWord(en, word) {
+            const safe = escapeHtml(en || '');
+            if (!word) return safe;
+            const target = escapeHtml(String(word)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            try { return safe.replace(new RegExp('(' + target + ')', 'i'), '<b>$1</b>'); }
+            catch (e) { return safe; }
+        }
+
+        function fcSpeakBtn(text) {
+            return '<button type="button" class="el-fc-say" data-speak="' + fcAttr(text) + '" title="朗读" aria-label="朗读">' +
+                '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>';
+        }
+
+        function fcFlipHint() {
+            return '点击翻面 <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>';
+        }
+
+        function fcMedia(c, mode) {
+            const q = c.imageQuery || (mode === 'word' ? c.word : fallbackImageQuery(c.sentence));
+            const fallback = mode === 'word' ? String(c.word || 'A').slice(0, 1).toUpperCase() : '“';
+            const alt = mode === 'word' ? ('配图：' + (c.word || '')) : ('配图：' + (c.sentence || ''));
+            const img = c.img
+                ? '<img src="' + fcAttr(c.img) + '" alt="' + fcAttr(alt) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+                : '';
+            return '<div class="el-fc-media' + (c.img ? ' has-img' : '') + '" data-img-query="' + fcAttr(q) + '">' +
+                '<span class="el-fc-media-fallback" aria-hidden="true">' + escapeHtml(fallback) + '</span>' + img + '</div>';
+        }
+
+        function fcStyleChip(mode, style) {
+            const label = cardStyleLabel(mode, style);
+            if (!label) return '';
+            return '<span class="el-fc-style" data-style="' + fcAttr(style) + '">' + escapeHtml(label) + '</span>';
+        }
+
+        function renderWordFlashcard(c, i, n) {
+            const idx = String(i + 1).padStart(2, '0');
+            const sents = (c.sents || []).map(s =>
+                '<li><div class="el-fc-sent-en">' + highlightCardWord(s.en, c.word) + '</div>' +
+                (s.cn ? '<div class="el-fc-sent-cn">' + escapeHtml(s.cn) + '</div>' : '') +
+                fcSpeakBtn(s.en) + '</li>'
+            ).join('');
+            return '<article class="el-flashcard" data-card-index="' + i + '" tabindex="0" role="button" aria-label="单词卡 ' + fcAttr(c.word) + '，点击翻面" style="--fc-i:' + i + '">' +
+                '<div class="el-flashcard-inner">' +
+                    '<div class="el-flashcard-face el-fc-front">' +
+                        '<div class="el-fc-top"><span class="el-fc-index">' + idx + ' / ' + n + '</span>' +
+                            '<span class="el-fc-badges">' + fcStyleChip('word', c.style) +
+                            (c.tag ? '<span class="el-fc-tag">' + escapeHtml(c.tag) + '</span>' : '') + '</span></div>' +
+                        fcMedia(c, 'word') +
+                        '<div class="el-fc-main">' +
+                            '<div class="el-fc-word">' + escapeHtml(c.word) + '</div>' +
+                            '<div class="el-fc-ipa">' + escapeHtml(c.ipa || '') + (c.pos ? '<span class="el-fc-pos">' + escapeHtml(c.pos) + '</span>' : '') + '</div>' +
+                        '</div>' +
+                        '<div class="el-fc-foot"><span class="el-fc-cn">' + escapeHtml(c.cn || '') + '</span><span class="el-fc-hint">' + fcFlipHint() + '</span></div>' +
+                    '</div>' +
+                    '<div class="el-flashcard-face el-fc-back">' +
+                        '<div class="el-fc-back-head"><div><div class="el-fc-word-sm">' + escapeHtml(c.word) + '</div>' +
+                            '<div class="el-fc-ipa-sm">' + escapeHtml(c.ipa || '') + (c.pos ? ' · ' + escapeHtml(c.pos) : '') + '</div></div>' +
+                            fcSpeakBtn(c.word) + '</div>' +
+                        (c.meaning || c.cn ? '<p class="el-fc-meaning">' + escapeHtml(c.meaning || c.cn) + (c.cn && c.meaning ? '<small>' + escapeHtml(c.cn) + '</small>' : '') + '</p>' : '') +
+                        (sents ? '<div class="el-fc-rule"></div><ul class="el-fc-sents">' + sents + '</ul>' : '') +
+                        (c.syn ? '<div class="el-fc-syn"><b>同义替换</b><span>' + escapeHtml(c.syn) + '</span></div>' : '') +
+                        (c.tip ? '<div class="el-fc-tip"><b>地道一点</b>' + escapeHtml(c.tip) + '</div>' : '') +
+                        '<div class="el-fc-back-foot"><span class="el-fc-hint">' + fcFlipHint() + '</span><span>返回正面</span></div>' +
+                    '</div>' +
+                '</div></article>';
+        }
+
+        function renderSentenceFlashcard(c, i, n) {
+            const idx = String(i + 1).padStart(2, '0');
+            const chunks = (c.chunks || []).map(k =>
+                '<li><span class="el-fc-chunk">' + escapeHtml(k.text) + '</span>' +
+                (k.note ? '<span class="el-fc-chunk-note">' + escapeHtml(k.note) + '</span>' : '') + '</li>'
+            ).join('');
+            const alts = (c.alts || []).map(a => '<span>' + escapeHtml(a) + '</span>').join('');
+            return '<article class="el-flashcard" data-card-index="' + i + '" tabindex="0" role="button" aria-label="句子卡，点击翻面" style="--fc-i:' + i + '">' +
+                '<div class="el-flashcard-inner">' +
+                    '<div class="el-flashcard-face el-fc-front">' +
+                        '<div class="el-fc-top"><span class="el-fc-index">' + idx + ' / ' + n + '</span>' +
+                            '<span class="el-fc-badges">' + fcStyleChip('sentence', c.style) + '<span class="el-fc-tag">句子卡</span></span></div>' +
+                        fcMedia(c, 'sentence') +
+                        '<div class="el-fc-main">' +
+                            '<div class="el-fc-word is-sentence">' + escapeHtml(c.sentence) + '</div>' +
+                            (c.structure ? '<div class="el-fc-ipa">' + escapeHtml(c.structure) + '</div>' : '') +
+                        '</div>' +
+                        '<div class="el-fc-foot"><span class="el-fc-cn">先读一遍，再翻面</span><span class="el-fc-hint">' + fcFlipHint() + '</span></div>' +
+                    '</div>' +
+                    '<div class="el-flashcard-face el-fc-back">' +
+                        '<div class="el-fc-back-head"><div><div class="el-fc-word-sm is-sentence">' + escapeHtml(c.sentence) + '</div>' +
+                            (c.structure ? '<span class="el-fc-structure">' + escapeHtml(c.structure) + '</span>' : '') + '</div>' +
+                            fcSpeakBtn(c.sentence) + '</div>' +
+                        (c.translation ? '<p class="el-fc-trans">' + escapeHtml(c.translation) + '</p>' : '') +
+                        (chunks ? '<div class="el-fc-rule"></div><ul class="el-fc-chunks">' + chunks + '</ul>' : '') +
+                        (c.tip ? '<div class="el-fc-tip"><b>地道一点</b>' + escapeHtml(c.tip) + '</div>' : '') +
+                        (alts ? '<div class="el-fc-alts"><b>换个说法</b>' + alts + '</div>' : '') +
+                        '<div class="el-fc-back-foot"><span class="el-fc-hint">' + fcFlipHint() + '</span><span>返回正面</span></div>' +
+                    '</div>' +
+                '</div></article>';
+        }
+
+        function renderCardDeck(mode, cards) {
+            const label = mode === 'word' ? '单词卡' : '句子卡';
+            const body = cards.map((c, i) => mode === 'word'
+                ? renderWordFlashcard(c, i, cards.length)
+                : renderSentenceFlashcard(c, i, cards.length)).join('');
+            return '<div class="el-deck-head">' +
+                    '<div class="el-deck-title">学习卡<small>' + label + ' · ' + cards.length + ' 张 · ' + CARD_STYLES[mode].length + ' 种风格</small></div>' +
+                    '<div class="el-deck-meter"><span>已翻 <b class="el-deck-count">0</b> / ' + cards.length + '</span><div class="el-deck-track"><i class="el-deck-bar"></i></div></div>' +
+                '</div>' +
+                '<p class="el-deck-hint">点击卡片翻面；喇叭可单独朗读单词或句子。' +
+                    '<label class="el-deck-rate-wrap">语速<select class="el-deck-rate" aria-label="卡片朗读语速">' +
+                        CARD_RATE_OPTIONS.map(function (r) {
+                            return '<option value="' + r.toFixed(1) + '"' + (Math.abs(r - cardRate) < 0.001 ? ' selected' : '') + '>' + r.toFixed(1) + 'x</option>';
+                        }).join('') +
+                    '</select></label></p>' +
+                '<div class="el-deck" data-card-mode="' + mode + '">' + body + '</div>';
+        }
+
+        function cardsToMarkdown(mode, cards) {
+            if (mode === 'word') {
+                return '## 学习卡 · 单词卡\n\n' + cards.map((c, i) => {
+                    let md = '### ' + (i + 1) + '. ' + c.word + '\n\n';
+                    md += '- 音标：' + (c.ipa || '—') + (c.pos ? ' · ' + c.pos : '') + '\n';
+                    if (c.style) md += '- 风格：' + (cardStyleLabel('word', c.style) || c.style) + '\n';
+                    if (c.tag) md += '- 场景：' + c.tag + '\n';
+                    if (c.cn) md += '- 中文：' + c.cn + '\n';
+                    if (c.meaning) md += '- 释义：' + c.meaning + '\n';
+                    (c.sents || []).forEach(s => { md += '- 例句：' + s.en + (s.cn ? '（' + s.cn + '）' : '') + '\n'; });
+                    if (c.syn) md += '- 同义替换：' + c.syn + '\n';
+                    if (c.tip) md += '- 地道一点：' + c.tip + '\n';
+                    return md;
+                }).join('\n');
+            }
+            return '## 学习卡 · 句子卡\n\n' + cards.map((c, i) => {
+                let md = '### ' + (i + 1) + '. ' + c.sentence + '\n\n';
+                if (c.style) md += '- 风格：' + (cardStyleLabel('sentence', c.style) || c.style) + '\n';
+                if (c.translation) md += '- 翻译：' + c.translation + '\n';
+                if (c.structure) md += '- 句型：' + c.structure + '\n';
+                (c.chunks || []).forEach(k => { md += '- 拆解：**' + k.text + '** — ' + (k.note || '') + '\n'; });
+                if (c.tip) md += '- 地道一点：' + c.tip + '\n';
+                (c.alts || []).forEach(a => { md += '- 换个说法：' + a + '\n'; });
+                return md;
+            }).join('\n');
+        }
+
+        // ===== 卡片配图（Openverse，CC0/公共领域，无需 key；失败则保留渐变+首字母） =====
+        const CARD_IMG_CACHE_KEY = 'englishCardImageCacheV6';
+        const CARD_IMG_TTL = 30 * 24 * 60 * 60 * 1000;
+
+        function readImageCache() {
+            try {
+                const o = JSON.parse(localStorage.getItem(CARD_IMG_CACHE_KEY) || '{}');
+                return o && typeof o === 'object' ? o : {};
+            } catch (e) { return {}; }
+        }
+        function writeImageCache(cache) {
+            try {
+                const keys = Object.keys(cache).sort((a, b) => (cache[b].ts || 0) - (cache[a].ts || 0)).slice(0, 60);
+                const out = {};
+                keys.forEach(k => { out[k] = cache[k]; });
+                localStorage.setItem(CARD_IMG_CACHE_KEY, JSON.stringify(out));
+            } catch (e) {}
+        }
+
+        async function searchCardImage(query, used) {
+            const q0 = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+            if (!q0 || !navigator.onLine) return '';
+            const cache = readImageCache();
+            if (cache[q0] && (Date.now() - (cache[q0].ts || 0) < CARD_IMG_TTL) && !used.has(cache[q0].url)) {
+                return cache[q0].url;
+            }
+            const tries = [q0];
+            const shortQ = fallbackImageQuery(q0);
+            if (shortQ && shortQ !== q0) tries.push(shortQ);
+            // 场景句常搜不到整句：再退化到前两个实词 / 最后一个词 / 单个关键词
+            const parts = (shortQ || q0).split(' ').filter(w => w.length > 2 && !IMG_STOP.has(w));
+            if (parts.length > 2) tries.push(parts.slice(0, 2).join(' '));
+            if (parts.length > 1) tries.push(parts[parts.length - 1]);
+            parts.slice(0, 3).forEach(w => tries.push(w));
+            const uniqTries = Array.from(new Set(tries.filter(Boolean))).slice(0, 5);
+            for (const q of uniqTries) {
+                try {
+                    const u = 'https://api.openverse.org/v1/images/?q=' + encodeURIComponent(q) +
+                        '&license=cc0,pdm&page_size=8&mature=false';
+                    const res = await fetch(u, { headers: { 'Accept': 'application/json' } });
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const list = (Array.isArray(data.results) ? data.results : []).filter(r => {
+                        const w = Number(r.width) || 0, h = Number(r.height) || 0;
+                        if (w < 500 || h < 300) return false;
+                        const ar = w / h;
+                        if (ar < 1.15 || ar > 2.25) return false;
+                        // 排除 3D 渲染/插画/图表/logo，优先真实摄影，避免卡片配图“廉价感”
+                        const title = String(r.title || '');
+                        if (/\b(3d|render|rendering|illustration|clipart|clip art|drawing|vector|logo|diagram|chart|map)\b/i.test(title)) return false;
+                        if (/\.(svg|gif)(\?|$)/i.test(String(r.url || ''))) return false;
+                        return true;
+                    });
+                    const pick = list.find(r => !used.has(r.url)) || list[0];
+                    if (!pick) continue;
+                    // 统一走 Openverse 缩略图代理：Flickr/Stocksnap 直链在部分地区会 403 或被墙
+                    const url = pick.thumbnail || pick.url;
+
+                    if (!url) continue;
+                    used.add(pick.url);
+                    used.add(url);
+                    cache[q0] = { url: url, ts: Date.now() };
+                    writeImageCache(cache);
+                    return url;
+                } catch (e) {}
+            }
+            return '';
+        }
+
+        function hydrateCardImages(root, mode, cards) {
+            if (!root || !Array.isArray(cards)) return;
+            const slots = root.querySelectorAll('.el-fc-media');
+            const used = new Set();
+            slots.forEach(function (slot, i) {
+                const card = cards[i] || {};
+                if (slot.querySelector('img')) {
+                    if (card.img) used.add(card.img);
+                    return;
+                }
+                let q = slot.getAttribute('data-img-query') || '';
+                if (!q) q = mode === 'word' ? card.word : fallbackImageQuery(card.sentence);
+                if (!q) return;
+                searchCardImage(q, used).then(function (url) {
+                    if (!url || !slot.isConnected || slot.querySelector('img')) return;
+                    const img = document.createElement('img');
+                    img.alt = mode === 'word' ? ('配图：' + (card.word || '')) : ('配图：' + (card.sentence || ''));
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    img.referrerPolicy = 'no-referrer';
+                    img.onload = function () {
+                        slot.classList.add('has-img');
+                        slot.classList.remove('is-loading');
+                        card.img = url;
+                    };
+                    img.onerror = function () { img.remove(); slot.classList.remove('has-img', 'is-loading'); };
+                    img.src = url;
+                    slot.appendChild(img);
+                });
+            });
+        }
+
+        function displayCards(mode, cards) {
+            setCardMode(mode);
+            currentResultMd = cardsToMarkdown(mode, cards);
+            const root = document.getElementById('resultContent');
+            root.className = '';
+            root.innerHTML = renderCardDeck(mode, cards);
+            document.getElementById('resultSection').style.display = 'block';
+            hydrateCardImages(root, mode, cards);
+            updateCardProgress(root);
+        }
+
+        function updateCardProgress(root) {
+            const scope = (root && root.querySelector) ? root : document.getElementById('resultContent');
+            const deck = scope ? scope.querySelector('.el-deck') : null;
+            if (!deck) return;
+            const total = deck.querySelectorAll('.el-flashcard').length;
+            const done = deck.querySelectorAll('.el-flashcard.flipped').length;
+            const count = deck.querySelector('.el-deck-count');
+            const bar = deck.querySelector('.el-deck-bar');
+            if (count) count.textContent = done;
+            if (bar) bar.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+        }
+
+        async function requestCardSet(mode, items) {
+            const apiUrl = document.getElementById('apiUrl').value.trim();
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const modelName = document.getElementById('modelName').value.trim();
+            if (!apiUrl || !apiKey || !modelName) throw new Error('请先配置并测试API连接');
+
+            const _as = window.AiService || {};
+            const _url = _as.buildUrl ? _as.buildUrl(apiUrl) : apiUrl.replace(/\/+$/, '') + '/chat/completions';
+            const _reasoning = _as.isReasoningModel ? _as.isReasoningModel(modelName) : false;
+            const _pf = _as.proxyFetch || fetch;
+            const prompt = buildCardPrompt(mode, items);
+            const body = {
+                model: modelName,
+                messages: [
+                    { role: 'system', content: '你是资深职场英语教练，擅长把单词和句子做成可记忆的学习卡。只返回 JSON，不要代码围栏或解释。' },
+                    { role: 'user', content: prompt }
+                ]
+            };
+            if (!_reasoning) body.temperature = 0.5;
+            async function cardReq(includeTemp) {
+                if (!includeTemp) delete body.temperature;
+                return await _pf(_url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+                    body: JSON.stringify(body)
+                });
+            }
+            let res = await cardReq(!_reasoning);
+            let resText = await res.text();
+            if (!res.ok && !_reasoning && res.status === 400 && /temperature/i.test(resText)) {
+                res = await cardReq(false);
+                resText = await res.text();
+            }
+            if (!res.ok) throw new Error('API请求失败: ' + res.status + (resText ? ': ' + resText.slice(0, 150) : ''));
+            const data = JSON.parse(resText);
+            const content = data && data.choices && data.choices[0] && data.choices[0].message
+                ? data.choices[0].message.content : '';
+            const payload = parseCardPayload(content);
+            if (!payload) throw new Error('AI 返回的内容不是有效 JSON，请重试');
+            const raw = Array.isArray(payload) ? payload : (Array.isArray(payload.cards) ? payload.cards : []);
+            const styles = CARD_STYLES[mode] || CARD_STYLES.word;
+            const expected = items.length * styles.length;
+            const cards = [];
+            for (let i = 0; i < expected; i++) {
+                const itemIndex = Math.floor(i / styles.length);
+                const style = styles[i % styles.length].id;
+                const source = raw[i] || raw[itemIndex] || (mode === 'word'
+                    ? { word: items[itemIndex] }
+                    : { sentence: items[itemIndex] });
+                const card = normalizeCard(mode, source, items[itemIndex], style);
+                if (card) cards.push(card);
+            }
+            if (!cards.length) throw new Error('AI 没有返回可用的学习卡，请重试');
+            return cards;
+        }
+
+        async function generateCards() {
+            const text = wordEditor.getMarkdown().trim();
+            if (!text) { showError('请先输入学习内容'); return; }
+            const apiUrl = document.getElementById('apiUrl').value.trim();
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const modelName = document.getElementById('modelName').value.trim();
+            if (!apiUrl || !apiKey || !modelName) { showError('请先配置并测试API连接'); return; }
+
+            let items;
+            try { items = buildCardItems(currentCardMode, text); }
+            catch (err) { showError(err.message); return; }
+
+            hideAutoCards();
+            hideError();
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('resultSection').style.display = 'none';
+            try {
+                const cards = await requestCardSet(currentCardMode, items);
+                displayCards(currentCardMode, cards);
+                const first = currentCardMode === 'word' ? cards[0].word : cards[0].sentence;
+                const label = items.length > 1
+                    ? (currentCardMode === 'word'
+                        ? first + ' 等 ' + items.length + ' 词 · 3 种风格'
+                        : items.length + ' 个句子 · ' + first.slice(0, 16) + (first.length > 16 ? '…' : '') + ' · 3 种风格')
+                    : first + ' · 3 种风格';
+                saveHistory({
+                    word: text,
+                    label: label,
+                    content: JSON.stringify({ kind: 'cards', mode: currentCardMode, cards: cards }),
+                    timestamp: new Date().toISOString()
+                });
+                saveToStorage();
+            } catch (err) {
+                showError('生成学习卡失败: ' + err.message);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // ===== 查询后自动生成学习卡（v0.59.0） =====
+        let autoCardRun = 0;
+
+        function autoCardsEnabled() {
+            const el = document.getElementById('autoCardsToggle');
+            return !el || el.checked;
+        }
+
+        function detectAutoCardMode(text) {
+            const wc = countWords(text);
+            if (!wc) return null;
+            if (wc <= 4) return 'word';
+            const sc = countSentences(text);
+            if (sc >= 1 && sc <= CARD_MAX) return 'sentence';
+            return null;
+        }
+
+        function hideAutoCards() {
+            autoCardRun++;
+            const section = document.getElementById('autoCardsSection');
+            const content = document.getElementById('autoCardsContent');
+            if (section) section.style.display = 'none';
+            if (content) content.innerHTML = '';
+        }
+
+        async function autoGenerateCards(text, force) {
+            if (!force && !autoCardsEnabled()) return;
+            const mode = detectAutoCardMode(text);
+            if (!mode) return;
+            const apiUrl = document.getElementById('apiUrl').value.trim();
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const modelName = document.getElementById('modelName').value.trim();
+            if (!apiUrl || !apiKey || !modelName) return;
+            let items;
+            try { items = buildCardItems(mode, text); } catch (e) { return; }
+
+            const run = ++autoCardRun;
+            autoCardLastText = text;
+            const section = document.getElementById('autoCardsSection');
+            const content = document.getElementById('autoCardsContent');
+            if (!section || !content) return;
+            section.style.display = 'block';
+            content.innerHTML = '<div class="el-auto-loading"><span class="el-auto-spin"></span>正在为你生成学习卡…</div>';
+            try {
+                const cards = await requestCardSet(mode, items);
+                if (run !== autoCardRun) return;
+                content.innerHTML = renderCardDeck(mode, cards);
+                setCardMode(mode);
+                hydrateCardImages(content, mode, cards);
+                updateCardProgress(content);
+                saveToStorage();
+            } catch (err) {
+                if (run !== autoCardRun) return;
+                content.innerHTML = '<div class="el-auto-error">自动生成学习卡失败：' + escapeHtml(err.message) + '。可稍后点「换一批」重试。</div>';
+            }
+        }
+
         // 历史条目 content 为结构化 JSON（displayResult 可回放）；解析失败或旧格式按原文兜底渲染
         function parseHistoryItem(item) {
             try {
@@ -546,10 +1224,12 @@
             // 载入历史会替换输入框：有内容时先确认，避免误丢用户输入的内容
             const cur = wordEditor.getMarkdown();
             if (cur.trim() && cur !== item.word && !confirm('输入框中还有内容，载入这条历史会替换它。确定继续吗？')) return;
+            hideAutoCards();
             wordEditor.setMarkdown(item.word);
             const parsed = parseHistoryItem(item);
             if (parsed.fallback !== undefined) {
                 currentResultMd = parsed.fallback;
+                document.getElementById('resultContent').className = 'el-result-grid';
                 document.getElementById('resultContent').innerHTML = `<div class="el-result-card"><div class="el-result-card-title"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:var(--el-accent);stroke-width:1.5;fill:none"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg> 学习结果</div><div class="md-rendered">${renderMarkdown(parsed.fallback)}</div></div>`;
             } else {
                 displayResult(parsed.result, { wordCount: countWords(item.word) });
@@ -575,6 +1255,7 @@
             }
 
             hideError();
+            hideAutoCards();
             document.getElementById('loading').style.display = 'block';
             document.getElementById('resultSection').style.display = 'none';
 
@@ -681,11 +1362,14 @@
                         ? (word.length > 26 ? word.slice(0, 26) + '…' : word)
                         : (words.length ? ((words[0] && words[0].word ? words[0].word : '词汇') + ' 等 ' + words.length + ' 词') : word);
                     saveHistory({ word: word, label: label, content: JSON.stringify(result), timestamp: new Date().toISOString() });
+                    autoGenerateCards(word);
                 } else {
                     currentResultMd = content;
+                    document.getElementById('resultContent').className = 'el-result-grid';
                     document.getElementById('resultContent').innerHTML = `<div class="el-result-card"><div class="el-result-card-title"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:var(--el-accent);stroke-width:1.5;fill:none"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg> 学习结果</div><div class="md-rendered">${renderMarkdown(content)}</div></div>`;
                     document.getElementById('resultSection').style.display = 'block';
                     saveHistory({ word, content: JSON.stringify({ fallback: content }), timestamp: new Date().toISOString() });
+                    autoGenerateCards(word);
                 }
                 
                 saveToStorage();
@@ -698,6 +1382,11 @@
         }
 
         function displayResult(result, meta) {
+            // 学习卡结果：{kind:'cards', mode:'word'|'sentence', cards:[...]}
+            if (result && result.kind === 'cards' && Array.isArray(result.cards)) {
+                displayCards(result.mode === 'sentence' ? 'sentence' : 'word', result.cards);
+                return;
+            }
             // 句子模式：{type:'sentence', translation, structure, words:[...]} → 句子翻译 / 句式讲解 / 单词讲解三卡
             const isSentenceResult = result && !Array.isArray(result) &&
                 (result.type === 'sentence' || (!!result.structure && Array.isArray(result.words)));
@@ -732,7 +1421,7 @@
                     <div class="md-rendered">${renderMarkdown(result.structure)}</div>
                 </div>` : ''}
                 ${sw.length ? `
-                <div class="el-result-card">
+                <div class="el-result-card el-result-wide">
                     <div class="el-result-card-title">
                         <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                         单词讲解
@@ -742,7 +1431,7 @@
                 </div>` : ''}`;
             } else {
                 const translation = isPassageResult && result.translation ? `
-                <div class="el-result-card">
+                <div class="el-result-card el-result-wide">
                     <div class="el-result-card-title">
                         <svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
                         全文翻译
@@ -760,7 +1449,9 @@
                 </div>` : '';
                 html = translation + summary + items.map((w, i) => renderWordCard(w, isPassageResult ? (i + 1) + ' / ' + items.length : '')).join('<div style="height:14px"></div>');
             }
-            document.getElementById('resultContent').innerHTML = html;
+            const resultRoot = document.getElementById('resultContent');
+            resultRoot.className = 'el-result-grid';
+            resultRoot.innerHTML = html;
             document.getElementById('resultSection').style.display = 'block';
         }
 
@@ -921,6 +1612,9 @@
 
         // 把当前展示的学习结果转回 Markdown 原文（结构与 generateMarkdown 的词条正文一致）
         function resultToMarkdown(result) {
+            if (result && !Array.isArray(result) && result.kind === 'cards' && Array.isArray(result.cards)) {
+                return cardsToMarkdown(result.mode === 'sentence' ? 'sentence' : 'word', result.cards);
+            }
             const isSentence = result && !Array.isArray(result) &&
                 (result.type === 'sentence' || (!!result.structure && Array.isArray(result.words)));
             const isPassage = !isSentence && result && !Array.isArray(result) && Array.isArray(result.words);
@@ -1035,6 +1729,11 @@
                     return;
                 }
                 const result = parsed.result;
+                // 学习卡片条目：按 Markdown 展开
+                if (result && result.kind === 'cards' && Array.isArray(result.cards)) {
+                    md += cardsToMarkdown(result.mode === 'sentence' ? 'sentence' : 'word', result.cards) + '\n\n---\n\n';
+                    return;
+                }
                 // 句子模式条目：句子翻译 / 句式讲解 / 单词讲解
                 if (result && !Array.isArray(result) &&
                     (result.type === 'sentence' || (result.structure && Array.isArray(result.words)))) {
@@ -1105,6 +1804,10 @@
                 return `<div class="md-rendered">${renderMarkdown(parsed.fallback)}</div>`;
             }
             const result = parsed.result;
+            // 学习卡片条目：导出时按 Markdown 展开
+            if (result && result.kind === 'cards' && Array.isArray(result.cards)) {
+                return `<div class="md-rendered">${renderMarkdown(cardsToMarkdown(result.mode === 'sentence' ? 'sentence' : 'word', result.cards))}</div>`;
+            }
             // 句子模式条目：句子翻译 / 句式讲解 / 单词讲解
             if (result && !Array.isArray(result) &&
                 (result.type === 'sentence' || (result.structure && Array.isArray(result.words)))) {
@@ -1182,6 +1885,7 @@
         }
 
         function clearAll() {
+            hideAutoCards();
             wordEditor.clear();
             currentResultMd = '';
             document.getElementById('resultContent').innerHTML = '';
@@ -1211,7 +1915,12 @@
         // ===== Event Listeners (CSP compliant - no inline handlers) =====
         (function() {
             var apiConfigHeader = document.getElementById('apiConfigHeader');
-            if (apiConfigHeader) apiConfigHeader.addEventListener('click', function() { toggleSection('apiConfig'); });
+            if (apiConfigHeader) {
+                apiConfigHeader.addEventListener('click', function() { toggleSection('apiConfig'); });
+                apiConfigHeader.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSection('apiConfig'); }
+                });
+            }
 
             document.querySelectorAll('.el-preset-card[data-preset]').forEach(function(card) {
                 card.addEventListener('click', function() {
@@ -1230,6 +1939,21 @@
             bind('saveApiBtn', saveApiConfig);
             bind('clearApiBtn', clearApiConfig);
             bind('learnWordBtn', learnWord);
+            bind('makeCardsBtn', generateCards);
+            bind('autoCardsRefreshBtn', function() {
+                if (autoCardLastText) autoGenerateCards(autoCardLastText, true);
+            });
+            var autoToggle = document.getElementById('autoCardsToggle');
+            if (autoToggle) {
+                try { autoToggle.checked = localStorage.getItem('englishAutoCards') !== '0'; } catch (e) {}
+                autoToggle.addEventListener('change', function() {
+                    try { localStorage.setItem('englishAutoCards', this.checked ? '1' : '0'); } catch (e) {}
+                    if (!this.checked) { hideAutoCards(); saveToStorage(); }
+                });
+            }
+            document.querySelectorAll('.el-card-seg-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() { setCardMode(this.getAttribute('data-card-mode')); });
+            });
             bind('saveContentBtn', saveContent);
             bind('clearAllBtn', clearAll);
             bind('speakWordBtn', speakWord);
@@ -1287,9 +2011,32 @@
             }
         });
 
-        // 结果区单词发音按钮委托（CSP 合规，卡片 HTML 由 innerHTML 注入）
-        document.getElementById('resultContent').addEventListener('click', function(e) {
+        // 结果区 / 自动学习卡区：发音与翻面委托（CSP 合规，卡片 HTML 由 innerHTML 注入）
+        function deckClick(e) {
             var speakBtn = e.target.closest('[data-speak]');
-            if (speakBtn) speakText(speakBtn.getAttribute('data-speak'));
+            if (speakBtn) { speakText(speakBtn.getAttribute('data-speak'), 'en-US', cardRate); return; }
+            var flashcard = e.target.closest('.el-flashcard');
+            if (flashcard) {
+                flashcard.classList.toggle('flipped');
+                updateCardProgress(e.currentTarget);
+            }
+        }
+        function deckKeydown(e) {
+            if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+            var flashcard = e.target.closest('.el-flashcard');
+            if (!flashcard || e.target.closest('button')) return;
+            e.preventDefault();
+            flashcard.classList.toggle('flipped');
+            updateCardProgress(e.currentTarget);
+        }
+        ['resultContent', 'autoCardsContent'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('click', deckClick);
+            el.addEventListener('keydown', deckKeydown);
+            el.addEventListener('change', function (e) {
+                var sel = e.target.closest('.el-deck-rate');
+                if (sel) applyCardRate(sel.value, sel);
+            });
         });
 

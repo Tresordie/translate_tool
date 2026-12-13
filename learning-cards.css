@@ -1,0 +1,899 @@
+/* ============================================================
+   learning-cards.css — 学习卡（单词卡 / 句子卡）
+   与 theme.css 的主题令牌联动：所有颜色取自 --el-* / --primary-* / --text-*，
+   四款主题（Iris / Cream / Obsidian / Gilt）自动适配，不写死深浅色。
+   卡片为双面翻转结构：正面只放"要记住的东西"，背面放释义/例句/拆解/语气提示。
+   ============================================================ */
+
+/* ===== 卡片展示字体：Fraunces 600（比 Instrument 更圆润、更有记忆点） ===== */
+@font-face {
+    font-family: 'Fraunces Card';
+    src: url("fonts/fraunces-latin-600.woff2") format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --fc-serif: 'Fraunces Card', 'Fraunces', 'Gilt WenKai SC', 'LXGW WenKai Medium', 'LXGW WenKai', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+    --fc-radius: 22px;
+    --fc-height: 575px;
+}
+
+/* v0.60.0：英语学习页整体放大（页面原有 body 15px，阅读吃力） */
+html { font-size: 19px; }
+body { font-size: 1rem; }
+.el-wrapper .el-header-title { font-size: 1.8rem; }
+.el-wrapper .el-section-title { font-size: 1.22rem; }
+
+/* ===== 英语学习页统一排版：文楷正文 + Instrument 展示 =====
+   页面原本混用 Inter / Noto Sans / Plus Jakarta / 文楷；Google Fonts 在部分网络下不可达时
+   会退化成微软雅黑，字形不统一。这里把整页收束到两种随包字体：正文与控件用霞鹜文楷，
+   标题与英文展示用 Fraunces；IPA 单独用无衬线，保证音标符号完整。 */
+body,
+.el-wrapper {
+    --font-display: 'Fraunces Card', 'Fraunces', 'Gilt WenKai SC', 'LXGW WenKai Medium', 'LXGW WenKai', serif;
+    font-family: 'Gilt WenKai SC', 'LXGW WenKai Medium', 'LXGW WenKai', 'Noto Sans SC', 'Microsoft YaHei', serif;
+    font-size: 1rem;
+}
+.el-wrapper .el-header-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+}
+.el-wrapper .el-md-editor,
+.el-wrapper .el-md-editor * {
+    font-family: inherit;
+}
+body input,
+body textarea,
+body select,
+body button,
+.el-wrapper input,
+.el-wrapper textarea,
+.el-wrapper select,
+.el-wrapper button {
+    font-family: inherit;
+}
+.el-wrapper .el-fc-ipa,
+.el-wrapper .el-fc-ipa-sm,
+.el-wrapper .el-phonetic-value,
+.el-wrapper .el-sense-phon {
+    font-family: 'Inter', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* ---------- 生成栏 ---------- */
+.el-card-maker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 14px 0 0;
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--el-border);
+    border-radius: 14px;
+    background:
+        linear-gradient(180deg, var(--white-a05) 0%, transparent 60%),
+        var(--el-surface);
+    box-shadow: var(--el-shadow-sm);
+    flex-wrap: wrap;
+}
+.el-card-maker-text {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+.el-card-maker-kicker {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--el-accent);
+}
+.el-card-maker-hint {
+    font-size: 0.88rem;
+    color: var(--el-text-muted);
+    line-height: 1.4;
+}
+.el-card-maker-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+}
+.el-card-auto {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    color: var(--el-text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+.el-card-auto input {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--el-accent);
+    cursor: pointer;
+}
+.el-auto-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 2px 7px;
+    border: 1px solid var(--el-accent-border);
+    border-radius: 999px;
+    background: var(--el-accent-soft);
+    color: var(--el-accent);
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    vertical-align: middle;
+}
+.el-auto-loading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 4px;
+    color: var(--el-text-muted);
+    font-size: 0.8rem;
+}
+.el-auto-spin {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--el-border);
+    border-top-color: var(--el-accent);
+    border-radius: 50%;
+    animation: elAutoSpin 0.8s linear infinite;
+}
+@keyframes elAutoSpin { to { transform: rotate(360deg); } }
+.el-auto-error {
+    padding: 14px 4px;
+    color: var(--el-text-muted);
+    font-size: 0.8rem;
+}
+.el-card-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--el-bg-subtle);
+    border: 1px solid var(--el-border);
+}
+.el-card-seg-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--el-text-secondary);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 6px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color var(--el-transition), background var(--el-transition), box-shadow var(--el-transition);
+}
+.el-card-seg-btn:hover { color: var(--el-text); }
+.el-card-seg-btn.active {
+    color: var(--el-accent);
+    background: var(--el-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--el-accent-border);
+}
+
+/* ---------- 卡组头部 / 进度 ---------- */
+.el-deck-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 4px 0 6px;
+}
+.el-deck-title {
+    font-family: inherit;
+    font-size: 1.62rem;
+    line-height: 1.15;
+    color: var(--el-text);
+    font-weight: 700;
+    letter-spacing: -0.005em;
+}
+.el-deck-title small {
+    display: block;
+    margin-top: 5px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--el-text-muted);
+}
+.el-deck-meter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--el-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.el-deck-meter b { color: var(--el-accent); font-weight: 600; }
+.el-deck-track {
+    position: relative;
+    width: 96px;
+    height: 1px;
+    background: var(--el-border);
+}
+.el-deck-track i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    background: linear-gradient(90deg, var(--el-accent), var(--el-accent-hover));
+    transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.el-deck-hint {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 18px;
+    font-size: 0.9rem;
+    color: var(--el-text-muted);
+}
+.el-deck-rate-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--el-text-secondary);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+.el-deck-rate {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 3px 22px 3px 9px;
+    border: 1px solid var(--el-border);
+    border-radius: 999px;
+    background:
+        linear-gradient(45deg, transparent 50%, var(--el-text-muted) 50%) calc(100% - 10px) 50% / 5px 5px no-repeat,
+        linear-gradient(135deg, var(--el-text-muted) 50%, transparent 50%) calc(100% - 6px) 50% / 5px 5px no-repeat,
+        var(--el-bg-subtle);
+    color: var(--el-text);
+    font-family: inherit;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.el-deck-rate:focus-visible { outline: 2px solid var(--el-accent); outline-offset: 2px; }
+
+/* ---------- 卡组 ---------- */
+.el-deck {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
+    gap: 18px;
+}
+.el-deck .el-flashcard {
+    flex: 0 1 420px;
+    width: 420px;
+    max-width: 100%;
+}
+/* 宽屏固定三列：一个输入的三张风格卡同屏并排 */
+@media (min-width: 1180px) {
+    .el-deck { flex-wrap: nowrap; }
+    .el-deck .el-flashcard { flex: 1 1 0; width: auto; max-width: 420px; min-width: 0; }
+}
+@media (max-width: 720px) {
+    .el-deck { display: block; }
+    .el-deck .el-flashcard { width: 100%; margin-bottom: 14px; }
+    .el-deck .el-flashcard:last-child { margin-bottom: 0; }
+}
+/* 句子卡信息量更大：加高 56px，保证拆解/替换/返回脚注不互相挤压 */
+.el-deck[data-card-mode="sentence"] { --fc-height: 680px; }
+@media (max-width: 720px) {
+    .el-deck[data-card-mode="sentence"] { --fc-height: 720px; }
+}
+
+.el-flashcard {
+    position: relative;
+    height: var(--fc-height);
+    perspective: 1500px;
+    cursor: pointer;
+    outline: none;
+    border-radius: var(--fc-radius);
+    animation: elFcRise 0.7s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+    animation-delay: calc(var(--fc-i, 0) * 65ms);
+}
+.el-flashcard:focus-visible {
+    outline: 2px solid var(--el-accent);
+    outline-offset: 3px;
+}
+.el-flashcard-inner {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transition: transform 0.78s cubic-bezier(0.2, 0.75, 0.25, 1);
+    will-change: transform;
+}
+.el-flashcard.flipped .el-flashcard-inner { transform: rotateY(180deg); }
+
+.el-flashcard-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--el-border);
+    border-radius: var(--fc-radius);
+    background: var(--el-surface);
+    box-shadow: var(--el-shadow-md);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transition: border-color 0.3s ease, box-shadow 0.4s ease;
+}
+
+/* 双面翻转的命中层：只让当前可见的一面接收点击。
+   否则背面虽然可见，但正面的索引/边缘仍在最上层，点喇叭会被正面挡住
+   并触发整卡翻面，表现为“发音按钮没反应”。 */
+.el-fc-front,
+.el-fc-back { pointer-events: none; }
+.el-flashcard:not(.flipped) .el-fc-front { pointer-events: auto; }
+.el-flashcard.flipped .el-fc-back { pointer-events: auto; }
+.el-flashcard-face::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(120% 90% at 12% 0%, var(--primary-a12) 0%, transparent 58%),
+        radial-gradient(90% 70% at 100% 100%, var(--accent2-a06) 0%, transparent 62%);
+}
+.el-flashcard:hover .el-flashcard-face {
+    border-color: var(--primary-a35);
+    box-shadow: var(--el-shadow-hover);
+}
+.el-fc-back { transform: rotateY(180deg); }
+
+/* ---------- 正面 ---------- */
+.el-fc-front { padding: 21px 23px 0; }
+.el-fc-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.el-fc-index {
+    font-family: var(--fc-serif);
+    font-size: 1.08rem;
+    letter-spacing: 0.1em;
+    color: var(--el-text-muted);
+}
+.el-fc-tag {
+    max-width: 62%;
+    padding: 4px 9px;
+    border: 1px solid var(--el-border);
+    border-radius: 999px;
+    background: var(--white-a04);
+    color: var(--el-text-secondary);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.el-fc-badges {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    max-width: 72%;
+}
+.el-fc-badges .el-fc-tag { max-width: 100%; }
+.el-fc-style {
+    flex-shrink: 0;
+    padding: 4px 9px;
+    border: 1px solid var(--el-accent-border);
+    border-radius: 999px;
+    background: var(--el-accent-soft);
+    color: var(--el-accent-hover);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+}
+.el-fc-style[data-style="context"] {
+    border-color: rgba(var(--green-rgb), 0.32);
+    background: rgba(var(--green-rgb), 0.10);
+    color: var(--green);
+}
+.el-fc-style[data-style="expand"],
+.el-fc-style[data-style="upgrade"] {
+    border-color: rgba(var(--orange-rgb, 192, 128, 58), 0.32);
+    background: rgba(var(--orange-rgb, 192, 128, 58), 0.10);
+    color: var(--orange);
+}
+.el-fc-main {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px 0 14px;
+    overflow-y: auto;
+}
+.el-fc-main::-webkit-scrollbar { width: 4px; }
+.el-fc-main::-webkit-scrollbar-thumb { background: var(--scrollbar-color); border-radius: 4px; }
+.el-fc-word {
+    font-family: var(--fc-serif);
+    font-weight: 600;
+    font-size: clamp(2.3rem, 4vw, 3.1rem);
+    line-height: 1.03;
+    letter-spacing: -0.01em;
+    color: var(--el-text);
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.el-fc-word.is-sentence {
+    font-size: clamp(1.4rem, 2.2vw, 2.0rem);
+    line-height: 1.36;
+    letter-spacing: -0.004em;
+    text-wrap: pretty;
+}
+/* 卡片配图位：有图显示图，无图显示主题渐变 + 首字母/引号，不会出现破图 */
+.el-fc-media {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 210px;
+    height: 210px;
+    margin: 10px 0 4px;
+    border: 1px solid var(--el-border);
+    border-radius: 13px;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 120% at 18% 0%, var(--primary-a18) 0%, transparent 58%),
+        linear-gradient(145deg, var(--white-a06), transparent 70%),
+        var(--el-surface);
+}
+.el-deck[data-card-mode="sentence"] .el-fc-media {
+    flex-basis: 220px;
+    height: 220px;
+}
+.el-fc-media img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0;
+    transform: scale(1.03);
+    filter: saturate(0.90) contrast(1.03) brightness(1.08);
+    transition: opacity 0.55s ease, transform 0.8s ease;
+}
+.el-fc-media.has-img img { opacity: 1; transform: scale(1); }
+.el-fc-media.is-loading::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 22%, var(--white-a06) 42%, transparent 62%);
+    background-size: 220% 100%;
+    animation: elMediaSweep 1.6s linear infinite;
+}
+@keyframes elMediaSweep { 0% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
+.el-fc-media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent 58%, var(--el-surface) 160%);
+    opacity: 0.7;
+}
+.el-fc-media-fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--fc-serif);
+    font-weight: 600;
+    font-size: 4.6rem;
+    line-height: 1;
+    color: var(--el-accent);
+    opacity: 0.26;
+    pointer-events: none;
+    user-select: none;
+}
+.el-deck[data-card-mode="sentence"] .el-fc-media-fallback { font-size: 4rem; opacity: 0.2; }
+.el-fc-media.has-img .el-fc-media-fallback { opacity: 0; }
+.el-fc-ipa {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 14px;
+    color: var(--el-accent);
+    font-size: 0.98rem;
+    letter-spacing: 0.02em;
+    line-height: 1.4;
+}
+.el-fc-pos {
+    padding-left: 9px;
+    border-left: 1px solid var(--el-border);
+    color: var(--el-text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.el-fc-mark {
+    position: absolute;
+    right: -6px;
+    bottom: -26px;
+    z-index: 0;
+    font-family: var(--fc-serif);
+    font-size: 180px;
+    line-height: 1;
+    color: var(--primary);
+    opacity: 0.055;
+    pointer-events: none;
+    user-select: none;
+}
+.el-fc-mark.is-quote { font-size: 150px; bottom: 10px; right: 2px; }
+.el-fc-foot {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 17px 12px 19px;
+    border-top: 1px solid var(--el-border);
+}
+.el-fc-cn {
+    font-size: 0.84rem;
+    color: var(--el-text-secondary);
+    letter-spacing: 0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.el-fc-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    color: var(--el-text-muted);
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+}
+.el-fc-hint svg {
+    width: 12px;
+    height: 12px;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    fill: none;
+}
+
+/* ---------- 背面 ---------- */
+.el-fc-back {
+    padding: 20px 22px 16px;
+    overflow-y: auto;
+}
+.el-fc-back::-webkit-scrollbar { width: 4px; }
+.el-fc-back::-webkit-scrollbar-thumb { background: var(--scrollbar-color); border-radius: 4px; }
+.el-fc-back-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+.el-fc-word-sm {
+    font-family: var(--fc-serif);
+    font-weight: 600;
+    font-size: 1.78rem;
+    line-height: 1.15;
+    color: var(--el-text);
+    overflow-wrap: anywhere;
+}
+.el-fc-word-sm.is-sentence { font-size: 1.2rem; line-height: 1.45; }
+.el-fc-ipa-sm {
+    margin-top: 3px;
+    color: var(--el-accent);
+    font-size: 0.86rem;
+    line-height: 1.4;
+}
+.el-fc-meaning {
+    position: relative;
+    z-index: 1;
+    margin: 15px 0 0;
+    color: var(--el-text);
+    font-size: 1.04rem;
+    line-height: 1.62;
+}
+.el-fc-meaning small {
+    display: block;
+    margin-top: 4px;
+    color: var(--el-accent);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.el-fc-rule {
+    height: 1px;
+    flex-shrink: 0;
+    margin: 12px 0;
+    background: var(--el-border);
+}
+.el-fc-sents {
+    position: relative;
+    z-index: 1;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.el-fc-sents li {
+    position: relative;
+    padding-right: 28px;
+}
+.el-fc-sent-en {
+    color: var(--el-text);
+    font-size: 0.98rem;
+    line-height: 1.6;
+}
+.el-fc-sent-en b {
+    color: var(--el-accent);
+    font-family: var(--fc-serif);
+    font-size: 1.12em;
+    font-style: italic;
+    font-weight: 400;
+}
+.el-fc-sent-cn {
+    margin-top: 3px;
+    color: var(--el-text-muted);
+    font-size: 0.84rem;
+    line-height: 1.55;
+}
+.el-fc-syn {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 11px;
+}
+.el-fc-syn b {
+    color: var(--el-accent);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+.el-fc-syn span {
+    color: var(--el-text-secondary);
+    font-size: 0.76rem;
+}
+.el-fc-tip {
+    position: relative;
+    z-index: 1;
+    margin-top: 10px;
+    color: var(--el-text-muted);
+    font-size: 0.75rem;
+    line-height: 1.56;
+}
+.el-fc-tip b {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--el-accent);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+.el-fc-back-foot {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--el-border);
+    color: var(--el-text-muted);
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+}
+.el-fc-back-foot svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+}
+@media (max-width: 600px) {
+    .el-card-maker-controls { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+    .el-card-auto { order: 3; }
+    .el-card-seg-btn { padding: 6px 11px; }
+}
+
+/* 句子卡背面：译文 / 句型 / 意群 / 替换 */
+.el-fc-trans {
+    position: relative;
+    z-index: 1;
+    margin: 12px 0 0;
+    color: var(--el-text);
+    font-size: 0.94rem;
+    line-height: 1.7;
+}
+.el-fc-structure {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    margin-top: 9px;
+    padding: 3px 9px;
+    border: 1px solid var(--el-accent-border);
+    border-radius: 999px;
+    background: var(--el-accent-soft);
+    color: var(--el-accent);
+    font-size: 0.64rem;
+    letter-spacing: 0.04em;
+}
+.el-fc-chunks {
+    position: relative;
+    z-index: 1;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.el-fc-chunk {
+    display: block;
+    color: var(--el-text);
+    font-family: var(--fc-serif);
+    font-size: 0.98rem;
+    line-height: 1.25;
+}
+.el-fc-chunk-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--el-text-muted);
+    font-size: 0.72rem;
+    line-height: 1.5;
+}
+.el-fc-alts {
+    position: relative;
+    z-index: 1;
+    margin-top: 11px;
+}
+.el-fc-alts b {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--el-accent);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+.el-fc-alts span {
+    display: block;
+    color: var(--el-text-secondary);
+    font-size: 0.76rem;
+    line-height: 1.55;
+}
+
+/* ---------- 朗读按钮 ---------- */
+.el-fc-say {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    border: 1px solid var(--el-accent-border);
+    border-radius: 50%;
+    background: var(--el-accent-soft);
+    color: var(--el-accent);
+    cursor: pointer;
+    transition: background var(--el-transition), border-color var(--el-transition), transform 0.15s ease;
+}
+.el-fc-say:hover { background: var(--primary-a15); border-color: var(--primary-a35); }
+.el-fc-say:active { transform: scale(0.92); }
+.el-fc-say svg {
+    width: 12px;
+    height: 12px;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    fill: none;
+}
+.el-fc-sents .el-fc-say {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    width: 23px;
+    height: 23px;
+}
+.el-fc-sents .el-fc-say svg { width: 10px; height: 10px; }
+
+/* ---------- 入场 / 降级 ---------- */
+@keyframes elFcRise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .el-flashcard { animation: none; }
+    .el-flashcard-inner { transition: none; }
+}
+
+/* 打印：卡片展开为可读的单面内容（翻面卡在纸上无法翻） */
+@media print {
+    .el-card-maker, .el-deck-meter, .el-deck-hint { display: none !important; }
+    .el-deck { display: block; }
+    .el-deck .el-flashcard { width: 100%; margin-bottom: 14px; }
+    .el-flashcard { height: auto; animation: none; }
+    .el-flashcard-inner { position: relative; transform: none !important; }
+    .el-flashcard-face {
+        position: relative;
+        transform: none !important;
+        box-shadow: none;
+        break-inside: avoid;
+    }
+    .el-fc-front { display: none; }
+    .el-deck { display: block; }
+}
+
+/* 窄屏长单词：460px 桌面字级在 390px 会溢出，单独降级 */
+@media (max-width: 520px) {
+    .el-fc-word { font-size: clamp(1.65rem, 8.2vw, 2.3rem); }
+    .el-fc-word.is-sentence { font-size: clamp(1.12rem, 5vw, 1.3rem); }
+    .el-fc-title-row { gap: 8px; }
+    .el-fc-back-head { gap: 8px; }
+}
+
+
+/* ===== 学习结果：把逐段结果排成卡片网格（v0.60.2） =====
+   学习卡 deck 不套网格（JS 会清空 el-result-grid）；
+   单词/句子/材料讲解的 el-result-card 在宽屏两列、窄屏一列。 */
+#resultContent.el-result-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+#resultContent.el-result-grid > .el-result-card {
+    margin-bottom: 0;
+    min-width: 0;
+    height: 100%;
+}
+#resultContent.el-result-grid > .el-result-word-header,
+#resultContent.el-result-grid > .el-result-wide,
+#resultContent.el-result-grid > .el-result-card:only-child {
+    grid-column: 1 / -1;
+}
+#resultContent.el-result-grid > div[style*="height:14px"] { display: none; }
+#resultContent.el-result-grid .el-result-card .md-rendered { min-width: 0; }
+@media (max-width: 960px) {
+    #resultContent.el-result-grid { grid-template-columns: 1fr; }
+}
