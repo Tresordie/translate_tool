@@ -119,10 +119,15 @@ check('2 款色板齐全', css.includes('swatch-lf-cream') && css.includes('swat
 check('无已删色板', !css.includes('swatch-lf-celadon') && !css.includes('swatch-lf-pine') && !css.includes('swatch-lf-obsidian'));
 check('时间轴仅鎏金深色覆盖', /html\[data-theme="lf-gilt"\] \.md-timeline/.test(css) && !css.includes('html[data-theme="lf-pine"] .md-timeline'));
 check('打印浅色兜底仍在', css.includes('@media print') && css.includes('--tl-bg: #ffffff'));
-check('Instrument Serif 字体存在', fs.existsSync(path.join(root, 'fonts', 'instrument-serif-latin.woff2')));
-check('霞鹜文楷子集存在', fs.existsSync(path.join(root, 'fonts', 'lxgw-wenkai-medium-gb1.woff2')));
+check('霞鹜文楷子集存在', fs.existsSync(path.join(root, 'fonts', 'lxgw-wenkai-medium-gb1.woff2')) && fs.existsSync(path.join(root, 'chrome_extension', 'fonts', 'lxgw-wenkai-medium-gb1.woff2')));
 check('霞鹜文楷 OFL 随包', fs.existsSync(path.join(root, 'fonts', 'OFL-LXGW-WenKai.txt')));
-check('Gilt 质感和衬线层仍存在', css.includes('html[data-theme="lf-gilt"] .wm-accent') && css.includes('--font-display: \'Instrument Serif\''));
+check('Gilt 质感层仍存在（字标渐变）', css.includes('html[data-theme="lf-gilt"] .wm-accent'));
+// v0.60.3：鎏金字体设置与奶油一致 —— 字体栈只在 :root 定义一次，§12 鎏金层不得覆盖字体/字重/字距
+const giltLayer = css.slice(css.indexOf('12. 鎏金'), css.indexOf('时间轴配色（v0.52.3'));
+check('--font-display 仅 :root 一处定义（鎏金不覆盖字体栈）', (css.match(/--font-display\s*:/g) || []).length === 1 && giltLayer.length > 500);
+check('鎏金层无 font-family/font-weight/letter-spacing/font-style 覆盖', !/(font-family|font-weight|letter-spacing|font-style)\s*:/.test(giltLayer));
+check('鎏金层不覆盖 --font-display（注释外无声明）', !/--font-display\s*:/.test(giltLayer));
+check('Instrument Serif 零残留（CSS 与双副本字体文件）', !css.includes("'Instrument Serif'") && !css.includes('instrument-serif') && !fs.existsSync(path.join(root, 'fonts', 'instrument-serif-latin.woff2')) && !fs.existsSync(path.join(root, 'fonts', 'instrument-serif-italic-latin.woff2')) && !fs.existsSync(path.join(root, 'chrome_extension', 'fonts', 'instrument-serif-latin.woff2')) && !fs.existsSync(path.join(root, 'chrome_extension', 'fonts', 'instrument-serif-italic-latin.woff2')));
 check('控件高度令牌仍在', css.includes('--ctl-h:') && css.includes('--ctl-h-lg:'));
 check('焦点环/滚动条/禁用态仍在', css.includes(':focus-visible') && css.includes('scrollbar-color') && css.includes('button:disabled'));
 

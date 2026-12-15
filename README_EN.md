@@ -2,7 +2,7 @@
 
 > An online translation tool powered by LLM APIs, available as a web app and Chrome extension, supporting 30+ languages with text selection translation.
 
-![Version](https://img.shields.io/badge/version-0.60.2-blue)
+![Version](https://img.shields.io/badge/version-0.60.3-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **Language**: [中文](README.md) | English
@@ -19,7 +19,7 @@
 - **Original Format Preservation** — Fully preserves Markdown, HTML, code blocks, and other original formats with auto-formatting after translation
 - **Chrome Extension Fullscreen Mode** — New "fullscreen button" in popup top-right corner, opens full translation page in new tab (no height limit)
 - **Dynamic Popup Height** — Max height set to `screen.availHeight`, can drag to screen bottom
-- **2 Minimal Premium Themes with One-Click Switching (v0.60.1)** — **Cream (light, default)** × **Gilt (dark)**, with neutral layered backgrounds, restrained accents, an Apple-style type ladder, hairline borders and soft diffuse shadows; the floating panel switches them instantly. **Gilt** keeps the warm near-black canvas, antique gold `#d3ad6a` and steel-sage `#8fa6a3`, with Instrument Serif + LXGW WenKai headings. Celadon, Pine and Obsidian were removed in v0.60.1; Iris was removed earlier. Saved settings auto-migrate to Cream or Gilt (light→Cream, dark→Gilt), preserving the light/dark choice. **Depth system (v0.47.3)**: hue-tinted 4-level shadows + bevel/inset/vignette tokens.
+- **2 Minimal Premium Themes with One-Click Switching (v0.60.1)** — **Cream (light, default)** × **Gilt (dark)**, with neutral layered backgrounds, restrained accents, an Apple-style type ladder, hairline borders and soft diffuse shadows; the floating panel switches them instantly. **Gilt** keeps the warm near-black canvas, antique gold `#d3ad6a` and steel-sage `#8fa6a3`; its typography is identical to Cream (same font stacks, heading weights and tracking since v0.60.3), differing only in colour and gold-hairline/paper texture. Celadon, Pine and Obsidian were removed in v0.60.1; Iris was removed earlier. Saved settings auto-migrate to Cream or Gilt (light→Cream, dark→Gilt), preserving the light/dark choice. **Depth system (v0.47.3)**: hue-tinted 4-level shadows + bevel/inset/vignette tokens.
 - **Branded Title Typography** — Display font Sora (async loaded, falls back to Syne/Plus Jakarta Sans), gradient text + glow, clamp-based responsive sizing
 - **Typing Effect** — Translation results appear character by character for a smooth experience
 - **Translation History** — Auto-saves up to 20 recent translations with one-click recall
@@ -128,7 +128,7 @@ translation_tool/
 ├── install_url_scheme.sh     # Apple Reminders URL Scheme bridge installer
 ├── theme.css               # Shared theme system (2 theme variable sets + depth tokens (hue-tinted shadows / bevel / inset / vignette) + per-page UI layers + glass cards/noise/ambient glow styles)
 ├── learning-cards.css      # Study-card deck (word/sentence flip cards, theme-token driven; dual copy)
-├── fonts/                  # Gilt display fonts (Instrument Serif + LXGW WenKai GB2312 subset; one copy per root/extension)
+├── fonts/                  # Bundled fonts (LXGW WenKai GB2312 subset + Fraunces 600 display; one copy per root/extension)
 ├── theme.js                # Theme switcher / data-mode light-dark flag / iframe theme sync / legacy theme migration / MD preview binding
 ├── markdown.js             # Markdown renderer
 ├── md-editor.js            # Markdown editor component
@@ -227,6 +227,11 @@ In addition to the web version, this project includes a **Chrome browser extensi
 - Safari 15+
 
 ## 📝 Changelog
+
+### v0.60.3 (2026-12-15)
+- **Gilt typography aligned with Cream** — removed Gilt's font overrides: no more `--font-display` override (Instrument Serif + LXGW WenKai heading stack), no heading weight 400 / -0.012em tracking, no `.hero-sub` letter-spacing or `em` italic override. Both themes now share the same font stacks (`--font-display` Syne→Plus Jakarta→Noto Sans SC, `--font-ui` Inter→Noto Sans SC) and identical heading typography; switching themes changes colour and gold-hairline/paper texture only. The gold `em` accent colour stays.
+- **Cleanup** — removed the two now-unused Instrument Serif woff2 files (root + `chrome_extension/fonts/`) and their `@font-face`; the LXGW WenKai subset stays bundled for the English Learning page.
+- **Verification** — `tests/theme.test.mjs` 78→**81** (`--font-display` declared only once in `:root`, zero font-family/font-weight/letter-spacing/font-style overrides in the §12 Gilt layer, no Instrument Serif residue); browser-checked computed fonts/weights/tracking of body/h1/h2/buttons identical across Cream/Gilt on `index.html` and `english_learning.html`, while theme colours still switch.
 
 ### v0.60.2 (2026-12-14)
 - **API config collapsed by default** — `#apiConfig-content` starts collapsed on load/refresh; clicking the section header (or Enter/Space) expands it, with `aria-expanded` kept in sync.

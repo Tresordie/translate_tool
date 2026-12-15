@@ -21,7 +21,7 @@
     {
       label: '深色',
       themes: [
-        { id: 'lf-gilt', name: '鎏金 · Gilt', desc: '深色 · 墨黑×古金·衬线雅致' }
+        { id: 'lf-gilt', name: '鎏金 · Gilt', desc: '深色 · 墨黑×古金·纸纹金边' }
       ]
     }
   ];

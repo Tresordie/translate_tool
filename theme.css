@@ -5,6 +5,7 @@
  * 本地残留选择由 theme.js 迁移表兜底（浅色→cream，深色→gilt）
  * v0.57.0 新增 鎏金 Gilt：墨黑 × 古金 × 衬线展示字（编辑级质感，见第 12 节）
  * v0.60.0 删除 靛蓝 Iris；v0.60.1 删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian
+ * v0.60.3 鎏金字体设置与奶油一致：不再覆盖 --font-display / 标题字重字距，移除 Instrument Serif
  * 默认 lf-cream（奶油 · 暖调米白×焦糖棕，:root 回退与其一致）
  * 设计语言：中性分层背景（浅色暖灰白 / 深色近黑分层）、克制强调色点睛、
  * 苹果式文字阶梯（#1D1D1F → #86868B / #F5F5F7 → #6E6E73）、极细中性边框 + 柔和弥散阴影
@@ -12,29 +13,10 @@
  * 所有页面共享此文件，通过 html[data-theme] 切换变量集
  */
 
-/* --- 鎏金 Gilt 展示衬线：Instrument Serif（SIL OFL 1.1，latin 子集，离线自托管）---
-   只有 lf-gilt 的 --font-display 引用它；其余主题不触发该字体，零额外成本。
-   CJK 标题回落到本机衬线（Source Han Serif / Songti SC / SimSun）。 */
-@font-face {
-  font-family: 'Instrument Serif';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/instrument-serif-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Instrument Serif';
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/instrument-serif-italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-/* --- 鎏金 Gilt 中文展示字：霞鹜文楷 Medium（LXGW WenKai，SIL OFL 1.1，GB2312 一级字 + 全站 UI 子集）---
-   楷体骨架、书写气韵，配墨黑与古金比宋体更有温度；只被 lf-gilt 的 --font-display 引用，其余主题零下载。
-   子集覆盖 3758 个常用汉字（GB2312 一级字 + 9 个模块 UI 的全部汉字），生僻字逐字回落到本机衬线。 */
+/* --- 随包中文正文字体：霞鹜文楷 Medium（LXGW WenKai，SIL OFL 1.1，GB2312 一级字 + 全站 UI 子集）---
+   两款主题共用：英语学习页（learning-cards.css）正文/控件与学习卡使用它，--fc-serif 也把它作为 CJK 回退。
+   子集覆盖 3758 个常用汉字（GB2312 一级字 + 9 个模块 UI 的全部汉字），生僻字逐字回落到本机字体。
+   v0.60.3 起鎏金主题不再覆盖 --font-display，Instrument Serif 展示衬线随字体层一并移除。 */
 @font-face {
   font-family: 'Gilt WenKai SC';
   font-style: normal;
@@ -283,7 +265,7 @@ html[data-theme="lf-cream"] {
 
 /* --- 鎏金 · Gilt（深）墨黑 × 古金 × 钢青 ---
    编辑级质感：近黑暖底（#0b0d10）+ 古金 #d3ad6a + 钢青 #8fa6a3 辅色；
-   标题改用 Instrument Serif 衬线（第 12 节），卡片走金色发丝边、纸纹颗粒更明显。
+   字体设置与奶油一致（v0.60.3 起第 12 节不再覆盖 --font-display / 标题字重字距），差异只在配色与金边/纸纹材质。
    对比度自检：text-dim 6.39/5.79 · 链接 9.48 · 按钮白字最浅端 3.46（均达严格档） */
 html[data-theme="lf-gilt"] {
   --primary: #d3ad6a;
@@ -1307,33 +1289,22 @@ html .el-phonetic-label { color: var(--text-dim); }
 html .el-phonetic-value { color: var(--text); }
 
 /* ============================================================
-   12. 鎏金 · Gilt 专属质感层（v0.57.0）
+   12. 鎏金 · Gilt 专属质感层（v0.57.0；v0.60.3 起字体设置与奶油一致）
    仅 lf-gilt 生效；@media screen 包裹，打印面栈不受影响。
-   编辑级（editorial）三件套：衬线标题 / 古金发丝边 / 纸纹颗粒，
-   质感来源是"留白 + 细线 + 轻字重"，而不是再加一层重阴影。
+   只做颜色与材质：古金发丝边 / 纸纹颗粒 / 金属顶缘高光；
+   不再覆盖 --font-display，也不改写标题字体/字重/字距（与奶油同一套排版）。
    ============================================================ */
 @media screen {
   html[data-theme="lf-gilt"] {
-    --font-display: 'Instrument Serif', 'Gilt WenKai SC', 'LXGW WenKai Medium', 'LXGW WenKai', 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
     --bevel-top: inset 0 1px 0 rgba(243,238,229,0.075);
     --bevel-bottom: inset 0 -1px 0 rgba(211,173,106,0.09);
     --inset-field: inset 0 2px 6px rgba(0,0,0,0.46), inset 0 -1px 0 rgba(243,238,229,0.04);
     --vignette: inset 0 0 300px rgba(0,0,0,0.46);
   }
-  /* 标题：衬线 + 400 字重 + 紧字距，靠字形与留白取胜 */
-  html[data-theme="lf-gilt"] h1,
-  html[data-theme="lf-gilt"] h2,
-  html[data-theme="lf-gilt"] h3,
-  html[data-theme="lf-gilt"] h4,
-  html[data-theme="lf-gilt"] .page-hero h1 {
-    font-family: var(--font-display);
-    font-weight: 400;
-    letter-spacing: -0.012em;
-  }
+  /* 标题 em 仅保留古金强调色（字体/字重/字距与奶油一致，不再改写） */
   html[data-theme="lf-gilt"] h1 em,
   html[data-theme="lf-gilt"] h2 em,
-  html[data-theme="lf-gilt"] .page-hero em { font-style: italic; color: var(--primary); }
-  html[data-theme="lf-gilt"] .page-hero .hero-sub { letter-spacing: 0.06em; color: var(--text-secondary); }
+  html[data-theme="lf-gilt"] .page-hero em { color: var(--primary); }
   /* 字标：古金渐变（--btn-gradient 是深铜色，直接做文字会发黑） */
   html[data-theme="lf-gilt"] .wm-accent {
     background: linear-gradient(135deg, #e6c98f 0%, #d3ad6a 55%, #b9945a 100%);

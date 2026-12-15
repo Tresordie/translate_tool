@@ -2,7 +2,7 @@
 
 > 本文档面向接手本项目的 AI 模型 / 开发者，记录项目当前状态、架构、关键决策与待办事项，避免重复踩坑。
 >
-> **当前版本**：v0.60.2 · 2026-12-14
+> **当前版本**：v0.60.3 · 2026-12-15
 > **仓库**：GitHub `Tresordie/translate_tool` · Gitee `simonyuan2019/translate_tool`（双远端推送，`origin` 同时配置 fetch GitHub + push 两个）
 
 ---
@@ -56,28 +56,31 @@ LinguaFlow 是一个基于大模型 API（OpenAI 兼容 `/chat/completions` 接�
 - `theme.js` 在 sidepanel.html 内会**跳过**自己的 FAB 注入逻辑（避免与侧边栏自带主题按钮冲突）— 这是 v0.16.1 修复
 
 ### 3.4 主题系统架构（v0.19.x 全新重做，v0.20.0 增补）
+> **现行状态见 §3.4.1（v0.60.3）**：只有奶油 Cream（默认）/ 鎏金 Gilt 两款，且鎏金字体设置已与奶油一致。下面 6 款是 v0.20.0 时代的历史架构描述，仅作背景留档。
 `theme.css` / `theme.js` 由「12 款 Catppuccin」重做为 **6 款极简高级感主题（低饱和苹果风）**：
 - **浅色 3 款**：纸感白 `lf-paper` / 雾霭 `lf-mist` / 奶油 `lf-cream`；**深色 3 款**：石墨 `lf-graphite`（默认）/ 板岩 `lf-slate` / **夜曲 `lf-midnight`（v0.20.0 重设计：深海靛背景 × 电子蓝 #6E7BFF 主色，替代原暖调紫罗兰）**
 - 每款主题在 `html[data-theme]` 块内**自洽定义全部变量**（81 个），不再依赖旧版全局深色/浅色覆盖
 - **明暗分组改为 `html[data-mode="light|dark"]`**：`theme.js` 的 `applyTheme()` 在设置主题同时设置 `data-mode`；页面/质感层选择器统一按 `data-mode` 分组，替代旧版 `html[data-theme^="cat-latte"]` 前缀判断 → 未来新增主题无需再改选择器
 - **旧主题自动迁移**：`getSavedTheme()` 内置 12 个 `cat-*` → 新主题映射，老用户保存的主题自动落到同明暗的新主题
-- ⚠️ **改动主题时注意**：`theme.css` / `theme.js` 根目录与 `chrome_extension/` 下各有一份副本（`theme.css` 完全相同、`theme.js` 仅 side panel 注释差异），必须同步修改
+- ⚠️ **改动主题时注意**：`theme.css` / `theme.js` 根目录与 `chrome_extension/` 下各有一份副本，两份现均**逐字一致**（`tests/theme.test.mjs` 断言），必须同步修改
 
-#### 3.4.1 主题全集与新增主题的注册点（v0.60.1 更新）
+#### 3.4.1 主题全集与新增主题的注册点（v0.60.3 更新）
 
-**2 款 = 浅 1 + 深 1**（`lf-*` 前缀，`theme.css` 第 1 节按块定义；v0.55.0 删除 9 款旧主题、v0.60.1 删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian；`tests/theme.test.mjs` 78 项锁定）：
+**2 款 = 浅 1 + 深 1**（`lf-*` 前缀，`theme.css` 第 1 节按块定义；v0.55.0 删除 9 款旧主题、v0.60.1 删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian；`tests/theme.test.mjs` 81 项锁定）：
 
 | 明暗 | 主题 id | 名称 | 配色来源 |
 |---|---|---|---|
 | 浅 | `lf-cream` | 奶油 Cream（**默认**，同时锚定 `:root` 回退） | 暖调米白 #f5f1ea × 焦糖棕 #a8643c |
-| 深 | `lf-gilt` | 鎏金 Gilt（v0.57.0） | 自研编辑级（墨黑暖底 × 古金 #d3ad6a × 钢青 #8fa6a3；Latin 用 Instrument Serif、中文用霞鹜文楷 Medium 3758 字子集） |
+| 深 | `lf-gilt` | 鎏金 Gilt（v0.57.0） | 自研编辑级（墨黑暖底 × 古金 #d3ad6a × 钢青 #8fa6a3；字体与奶油一致，v0.60.3 起不覆盖 `--font-display`，只保留金边/纸纹质感层） |
 
 > **v0.47.2 试制后又全部删除的 6 款**（勿重复踩坑，色值留档便于复用）：晨曦 Dawn（Rosé Pine Dawn `#faf4ed`/`#286983`/`#907aa9`）、极地 Polar（Nord Snow Storm `#eceff4`/`#5e81ac`/`#88c0d0`）、和纸 Washi（Kanagawa Lotus `#f6f1d2`/`#4d699b`/`#c84053`）、东京夜 Tokyo（Tokyo Night `#1a1b26`/`#7aa2f7`/`#bb9af7`）、深林 Forest（Everforest Dark `#2d353b`/`#a7c080`/`#dbbc7f`）、玫瑰松 Rosé（Rosé Pine `#191724`/`#c4a7e7`/`#eb6f92`）。六款的变量块/色板/`THEME_GROUPS`/`DARK_THEMES` 均已清理，`theme.css` 回到 2080 行、`theme.js` 247 行；grep `lf-dawn|lf-polar|lf-washi|lf-tokyo|lf-forest|lf-rose` 只剩 `getSavedTheme()` 的迁移键。
 > **删除主题的兜底迁移（重要规则）**：主题 id 一旦发布过又被删，本地 `localStorage('linguaflow_theme')` 的残留值会指向不存在的 `html[data-theme]` 块——CSS 变量全部回落到 `:root`（= cream 浅色），且 `DARK_THEMES[id]` 为 undefined 会把 `data-mode` 判成 `light`，选过深色的用户被静默变浅色。故 `getSavedTheme()` 迁移 map 统一登记：**浅色残留 → `lf-cream`**（iris/celadon/verdant/paper/mist/sky/dawn/polar/washi/cat-latte），**深色残留 → `lf-gilt`**（pine/obsidian/graphite/slate/midnight/orbit/nocturne/tokyo/forest/rose/cat-mocha）。未知 id 一律回落 `lf-cream` 并写回存储。**以后删主题必须在这里补映射，且目标必须是仍存在的 id。**
 
 **新增一款主题只需改 3 处 × 2 副本**（别再漏）：① `theme.css` 第 1 节加 `html[data-theme="lf-xxx"]` 变量块——**按 106 项超集协议写全**（现存 cream 为 85 项旧块，不回改）（`--primary/-light/-dark`、`--accent/-2`、`--neon-*`、`--orange/--red/--blue`、6 组 `-rgb` 三元组 + `--green`/`--green-a12`、`--bg-dark/--bg-gradient/--bg-body/--bg-card/--bg-card2/--bg-elevated`、`--glass-bg/-border/-shadow`、`--text/-secondary/-dim/-strong`、全套 alpha 变体、`--md-*` 9 项、`--orb/--scanline/--grid/--star/--glow/--card-border-glow/--noise-opacity`、`--header-gradient`/`--btn-gradient`/`--focus-ring`/`--scrollbar-*`、`color-scheme`），**不要写 `:root`**（`:root` 只归默认主题 cream）；② 第 6 节色板区加 `.theme-swatch.swatch-lf-xxx`；③ `theme.js` 的 `THEME_GROUPS` 对应明暗分组的 `themes` 数组加一行 + 深色主题同时登记进 `DARK_THEMES`（漏登记会让 `data-mode` 判成浅色，深色页面级质感层全部失效）。
-**自检口径**：正文 `--text` 对 `--bg-body` ≥6.6:1、`--text-secondary` ≥4.5:1、`--text-dim` ≥3:1；背景不用纯黑/纯白（暗色非纯黑是灵感库硬规则）；`--btn-gradient` 亮端配白字时靠共享层 `text-shadow` 兜底。**v0.54.0 起改主题后必跑 `node tests/theme.test.mjs`**（v0.60.1 为 **78 项**：2 款注册一致性 + 13 删除 id 零残留/兜底迁移/`:root` 奶油锚定/变量块/WCAG/控件精修层/鎏金字体与 OFL/双副本）。
-**若新主题要换展示字体**（鎏金做法）：字体文件放 `fonts/`（根 + `chrome_extension/fonts/` 各一份，CSS 用同一相对路径 `fonts/xxx.woff2`，双副本才能逐字一致），并只在 `@media screen { html[data-theme="lf-xxx"] { --font-display: … } }` 里覆盖，避免打印与其它主题吃到。中文展示字先试本机 `LXGW WenKai Medium`（霞鹜文楷），再嵌子集：`python -m fontTools.subset LXGWWenKai-Medium.ttf --text-file=<GB2312一级字+UI汉字> --flavor=woff2`（需 `pip install fonttools brotli`），840KB 覆盖 3758 常用字，生僻字逐字回落；字体随包分发必须带 `fonts/OFL-LXGW-WenKai.txt`（OFL 1.1）。
+**自检口径**：正文 `--text` 对 `--bg-body` ≥6.6:1、`--text-secondary` ≥4.5:1、`--text-dim` ≥3:1；背景不用纯黑/纯白（暗色非纯黑是灵感库硬规则）；`--btn-gradient` 亮端配白字时靠共享层 `text-shadow` 兜底。**v0.54.0 起改主题后必跑 `node tests/theme.test.mjs`**（v0.60.3 为 **81 项**：2 款注册一致性 + 13 删除 id 零残留/兜底迁移/`:root` 奶油锚定/变量块/WCAG/控件精修层/鎏金字体与奶油一致（`--font-display` 单点声明、§12 零字体覆盖、Instrument Serif 零残留）/霞鹜文楷 OFL/双副本）。
+**若新主题要换展示字体**（鎏金 v0.57.0–v0.60.2 曾用此做法，v0.60.3 已按用户要求废止——鎏金字体设置与奶油一致，不要给单个主题覆盖字体栈/标题字重字距；下面流程留档备查）：字体文件放 `fonts/`（根 + `chrome_extension/fonts/` 各一份，CSS 用同一相对路径 `fonts/xxx.woff2`，双副本才能逐字一致），并只在 `@media screen { html[data-theme="lf-xxx"] { --font-display: … } }` 里覆盖，避免打印与其它主题吃到。中文展示字先试本机 `LXGW WenKai Medium`（霞鹜文楷），再嵌子集：`python -m fontTools.subset LXGWWenKai-Medium.ttf --text-file=<GB2312一级字+UI汉字> --flavor=woff2`（需 `pip install fonttools brotli`），840KB 覆盖 3758 常用字，生僻字逐字回落；字体随包分发必须带 `fonts/OFL-LXGW-WenKai.txt`（OFL 1.1）。
+
+**v0.60.3 鎏金字体与奶油对齐（当前规则）**：`theme.css` 第 12 节鎏金层不得再出现 `--font-display`、`font-family`、`font-weight`、`letter-spacing`、`font-style` 声明（`.hero-sub` 字距与 em 斜体改写已删，仅留 em 古金色）；两主题共用 `:root` 的 `--font-display`（Syne→Plus Jakarta Sans→Noto Sans SC）与 `--font-ui`（Inter→Noto Sans SC）及同一套标题字重/字距，切换主题只换配色与金边/纸纹材质。Instrument Serif 两枚 woff2 与 `@font-face` 已删除（英语学习页用随包 Fraunces 600，不依赖它）；霞鹜文楷子集保留（英语学习页 `body/.el-wrapper` 与学习卡，两款主题共用）。`tests/theme.test.mjs` 锁定：`--font-display` 全文件仅 1 处声明、§12 无字体类覆盖、Instrument Serif 零残留（CSS 与双副本字体文件）。
 
 #### 3.4.2 立体感令牌体系（v0.47.3 新增，改阴影前必读）
 
@@ -517,6 +520,7 @@ v0.20.0 对 workreport / todolist / english_learning / sidepanel 的视觉重构
 
 | 版本 | 关键改动 |
 |------|---------|
+| v0.60.3 | **鎏金主题字体设置与奶油一致**：theme.css §12 鎏金层删除 `--font-display` 覆盖与 h1–h4 字体/字重/字距规则（`.hero-sub` 字距、em 斜体改写一并移除，仅留 em 古金强调色）；两主题共用 :root 字体栈与标题排版，切换只变配色/金边/纸纹。删除 Instrument Serif 两枚 woff2（双副本）+ `@font-face`；霞鹜文楷保留（英语学习页）。tests/theme 78→81（`--font-display` 单点声明 / §12 零字体覆盖 / Instrument 零残留）；浏览器复验 index+english 两主题字体计算值零差异、配色照常切换 |
 | v0.60.2 | **英语学习页：API 配置默认收起 + 学习结果卡片网格**：`apiConfig-content` 初始 `collapsed`，点击/Enter/Space 展开并同步 aria；`#resultContent` 详细讲解改 2 列卡片网格（≤960px 单列），词头/长翻译/整句单词讲解跨列，学习卡 deck 不套网格；tests/learning-cards 67 |
 | v0.60.1 | **主题删减为 2 款 + 学习卡 3 风格 + 标题字体修复**：删除青瓷/松烟/曜石，只留奶油（默认）/鎏金；旧 light 残留→cream、dark→gilt；每个输入生成 3 张风格卡（词：核心/场景/拓展，句：结构/场景/升级），420px×3 列并排，≤3 个输入；卡组标题改页面文楷（修宋体回退）；tests/theme 78、learning-cards 64 |
 | v0.60.0 | **删除靛蓝 Iris；新增青瓷 Celadon（浅，默认）/ 松烟 Pine（深）；英语学习页放大**：5 款主题（浅 2/深 3），青瓷月白纸 #f0f5f1 × 青瓷绿 #2f7a68 × 铜 #b07a58，松烟松墨绿黑 #0c1411 × 青玉 #8fbfa8 × 烟铜 #c99a6d；`:root`/迁移默认 lf-celadon，旧 lf-iris 自动迁移；页面 root 16→19px、wrapper 15→19px；卡片 340×444→460×560（句子 680/720）、配图 148→210、字级同步放大，≤520px 长词降档；tests/theme 99、learning-cards 61 |
@@ -705,7 +709,7 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 - [ ] **PDF 解析仍依赖 pdf.js 本地打包**（~1.3MB），每个 iframe 首次打开都会加载，可考虑按需动态 `import()`
 - [ ] **Apple 提醒事项 URL Scheme** 仅 macOS，Windows/Linux 用户无替代方案
 - [ ] **任务清单与 Google Calendar 同步** 仅实现了 .ics 下载，未做 OAuth 直连
-- [ ] **灵感库全站分批改版（v0.37.0 起动）** — 设计规范源：《网页设计灵感参考库》。已完成：主题体系（**现 3 款**：靛蓝/奶油/曜石，v0.55.0 删除 9 款旧主题；历史：v0.40.0 移除书斋/鎏金/极光后为 9 款 + 新增青屿，v0.47.2 试制 6 款后全部撤下，见 §3.4.1）+ 任务清单页（Bento KPI）+ **v0.38.0 设计评审十项落实（全局令牌刻度/焦点环/降级/打印/大纲/字体统一/去硬编码/断点/ai-panel.css 抽取）**。待跟进批次：工作报告→Bento 指标面板（L2 范式：KPI 左色条+等宽数字）、英语学习→杂志多栏阅读（L3 范式：衬线词头+等宽音标+多栏正文）、邮件总结/AI 解析→结论置顶卡片流（L4 范式：渐变 TL;DR 区+等宽编号要点）、智能翻译→双语对照分栏（L1 范式：行同步高亮+术语标注）；改版时遵守库内硬规则（暗色非纯黑、对比度≥4.5:1、60-30-10、数字全等宽、动画≤400ms）
+- [ ] **灵感库全站分批改版（v0.37.0 起动）** — 设计规范源：《网页设计灵感参考库》。已完成：主题体系（**现 2 款**：奶油/鎏金，v0.60.1 起；v0.55.0 删除 9 款旧主题；历史：v0.40.0 移除书斋/鎏金/极光后为 9 款 + 新增青屿，v0.47.2 试制 6 款后全部撤下，见 §3.4.1）+ 任务清单页（Bento KPI）+ **v0.38.0 设计评审十项落实（全局令牌刻度/焦点环/降级/打印/大纲/字体统一/去硬编码/断点/ai-panel.css 抽取）**。待跟进批次：工作报告→Bento 指标面板（L2 范式：KPI 左色条+等宽数字）、英语学习→杂志多栏阅读（L3 范式：衬线词头+等宽音标+多栏正文）、邮件总结/AI 解析→结论置顶卡片流（L4 范式：渐变 TL;DR 区+等宽编号要点）、智能翻译→双语对照分栏（L1 范式：行同步高亮+术语标注）；改版时遵守库内硬规则（暗色非纯黑、对比度≥4.5:1、60-30-10、数字全等宽、动画≤400ms）
 - [ ] **index.html 深层选择器压平**（v0.38.0 评审报告遗留）— 最深 21 层选择器链，报告自身建议避免大重构，待后续小批次处理
 
 ### v0.47.3 交接：待推送 / 待验收 / 清理口径
@@ -739,8 +743,9 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 7. 英语学习句子模式（v0.47.1）：贴一句 ≤50 词英文 → 三个卡片（句子翻译 / 句式讲解 / 单词讲解）+ 提示行应显示「句子较短（N 词）：已对句中全部 M 个单词逐一讲解…」，难点词带「难点」徽章与展开的难点讲解；再贴一句 **>50 词的单句**（可含 `Mr.` / `U.S.` / `3.14` 验证不被误判成多句）→ 应仍走句子模式、提示行显示「句子较长（N 词）：已挑选 M 个重点/难点单词讲解…」；点该条历史回放，提示行词数应与学习时一致。≥3 句的长材料仍应走材料模式（全文翻译 + ≤20 词）。
 8. 三页输出语言（v0.53.0）：工作报告/邮件总结/AI 解析的输出语言下拉均应为 17 项（首项「跟随原文」）；邮件总结贴 >12000 字符 → 进度应显示「理解全文 x/y」（分块通读，而非首尾截断）；生成中点「取消生成」→ 应立即落定（toast「已取消生成」、按钮恢复）。
 9. 英语学习学习卡（v0.60.2）：输入区下方「学习卡」栏切「单词卡」→ 每行一个单词 → 生成 3 张不同风格可翻面卡（正面 word/IPA/词性/中文 + 配图，背面释义/两句例句/同义/地道提示）；切「句子卡」→ 每行一句 → 正面原句 + 配图、背面译文/句型/意群拆解/同义改写；点卡片翻面、点喇叭只朗读不翻面、顶部「已翻」进度变化；卡组标题下「语速」可选 1.2/1.0/0.9/0.8/0.7/0.6/0.5×，选后顶部滑杆同步、刷新保持、卡片朗读按该速率；点历史回放应恢复同一卡组与模式；复制结果应为卡片 Markdown，导出 MD/HTML 应含卡片内容。首屏 API 配置应默认收起（点击标题展开，aria-expanded 同步）；学习结果详细讲解应为卡片网格（宽屏两列、窄屏单列；词头/长翻译/整句单词讲解跨列），学习卡 deck 仍为三列。整页 root 字级 19px（正文/标签/输入明显比旧版大）；卡片应为 **420×575 ×3 列并排**（宽屏三列；窄屏 100%×575，2/1 自适应）、句子卡 680/720，配图 210px；一个单词/句子应出 3 张不同风格卡（核心/场景/拓展或结构/场景/升级），标题字体与页面文楷一致。整页字体应统一为霞鹜文楷 + Fraunces（无 Google Fonts 请求），背面喇叭用真实鼠标点能出声且不翻面。点「学习单词」后应自动在上方生成学习卡（开关默认开），卡片图片来自 Openverse 且无图时有渐变兜底。`node tests/learning-cards.test.mjs` 应 67 项全绿。
+10. 主题字体一致（v0.60.3）：在首页与英语学习页切换奶油/鎏金，h1/h2/正文/按钮的字体、字重、字距计算值应完全一致（仅配色与金边/纸纹变化；Gilt 的 em 仍为古金色）；`node tests/theme.test.mjs` 应 81 项全绿。
 
 ---
 
-**最后更新**：2026-12-14 · v0.60.2（API 配置默认收起；学习结果 2 列卡片网格；主题只剩奶油/鎏金；学习卡 3 风格 × 420px 三列；卡组标题字体修复；v0.59.1 语速、v0.59.0 Fraunces/自动生成/配图、v0.58.1 字体/发音、v0.58.0 学习卡、v0.57.0 鎏金 Gilt 见 §3.35/§4）
+**最后更新**：2026-12-15 · v0.60.3（鎏金字体设置与奶油一致、移除 Instrument Serif；v0.60.2 API 配置默认收起/学习结果 2 列卡片网格；主题只剩奶油/鎏金；学习卡 3 风格 × 420px 三列；卡组标题字体修复；v0.59.1 语速、v0.59.0 Fraunces/自动生成/配图、v0.58.1 字体/发音、v0.58.0 学习卡、v0.57.0 鎏金 Gilt 见 §3.35/§4）
 **参考文档**：`README.md` · `README_EN.md`（changelog 停在 v0.25.11，正文随版本更新，仍以中文版为准） · `ai_summary_prompt.md` · `translate_tool_prompts.txt`

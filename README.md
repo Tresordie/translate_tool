@@ -2,7 +2,7 @@
 
 > 基于大模型 API 的在线翻译工具，支持网页版和 Chrome 扩展，全球 30+ 语言互译，支持划词翻译。
 
-![Version](https://img.shields.io/badge/version-0.60.2-blue)
+![Version](https://img.shields.io/badge/version-0.60.3-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **语言 / Language**：中文 | [English](README_EN.md)
@@ -19,7 +19,7 @@
 - **原始格式保留** — 完整保留 Markdown、HTML、代码块等原始格式，翻译后自动整理排版
 - **Chrome 扩展全屏模式** — Popup 右上角新增「全屏按钮」，点击后在新标签页打开完整翻译界面（无高度限制）
 - **弹窗高度动态适配** — 最大高度改为 `screen.availHeight`，可拖拽到屏幕最底部
-- **2 款主题一键切换（v0.60.1）** — **奶油 Cream（浅色，默认）** × **鎏金 Gilt（深色）**，中性分层背景、克制强调色点睛、苹果式文字阶梯、极细中性边框 + 柔和弥散阴影，右下角悬浮面板切换。**鎏金 Gilt** 保留墨黑暖底 × 古金 #d3ad6a × 钢青 #8fa6a3，标题英文用 Instrument Serif、中文用霞鹜文楷，编辑级质感。v0.60.1 按反馈删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian；此前已删除靛蓝 Iris。旧设置自动迁移到奶油或鎏金（浅色→奶油、深色→鎏金）。
+- **2 款主题一键切换（v0.60.1）** — **奶油 Cream（浅色，默认）** × **鎏金 Gilt（深色）**，中性分层背景、克制强调色点睛、苹果式文字阶梯、极细中性边框 + 柔和弥散阴影，右下角悬浮面板切换。**鎏金 Gilt** 保留墨黑暖底 × 古金 #d3ad6a × 钢青 #8fa6a3，字体设置与奶油完全一致（同一字体栈与标题字重/字距，v0.60.3 起），以金边/纸纹质感区分。v0.60.1 按反馈删除 青瓷 Celadon / 松烟 Pine / 曜石 Obsidian；此前已删除靛蓝 Iris。旧设置自动迁移到奶油或鎏金（浅色→奶油、深色→鎏金）。
 - **设计系统与可访问性基线** — 语义刻度令牌（6 级圆角 / 4px 基准间距 / 4 级高度阴影 / 语义光 / 三档动效时长）；**立体感令牌体系（v0.47.3）**：4 级阴影改为「接触阴影 + 定向主投影 + 环境光遮蔽」三层结构并**按主题色相染色**（`--shadow-tint-rgb`），配合顶缘受光 `--bevel-top`、底部接触线 `--bevel-bottom`、内凹面 `--inset-field`、画布暗角 `--vignette` 四个立体面令牌，控件静置/悬停/按下三态有实体感；`:focus-visible` 键盘焦点环（WCAG 2.4.7）；`prefers-reduced-motion` 全局动效降级；`@media print` 打印基线（报告/总结页可打印归档，暗色自动回落浅色面栈）；全站标题大纲 h1→h2→h3 三级台阶与等宽数字
 - **品牌化标题排版** — 主标题采用 Plus Jakarta Sans 800 字标（异步加载），双色设计（"AI"渐变强调 + "Tool Box"实色）+ 工具箱渐变图标砖横向锁定，clamp 自适应全断点
 - **打字机效果** — 翻译结果逐字显示，体验流畅
@@ -181,7 +181,7 @@ translation_tool/
 ├── install_url_scheme.sh     # Apple 提醒事项 URL Scheme 桥接器安装脚本
 ├── theme.css               # 共享主题系统（2 款主题变量集 + 各页面 UI 精修层 + 玻璃卡片/噪点/环境光等公共样式）
 ├── learning-cards.css      # 学习卡（单词卡/句子卡）双面翻转卡组样式（主题令牌驱动，双副本）
-├── fonts/                  # 鎏金主题展示衬线（Instrument Serif latin 子集，双副本各一份）
+├── fonts/                  # 随包字体（霞鹜文楷 GB2312 子集 + Fraunces 600 展示体，双副本各一份）
 ├── theme.js                # 主题切换器/data-mode 明暗标记/iframe 主题同步/旧主题迁移/Markdown 预览绑定
 ├── data-sync.js            # 云同步客户端（各页面注入：收集 localStorage/chrome.storage 脱密后推给服务，静默）
 ├── markdown.js             # Markdown 渲染器（renderMarkdown / markdownToWechat，双副本）
@@ -314,6 +314,11 @@ translation_tool/
 - Safari 15+
 
 ## 📝 更新日志
+
+### v0.60.3 (2026-12-15)
+- **鎏金主题字体与奶油对齐**：移除 `lf-gilt` 专属字体设置——不再覆盖 `--font-display`（原 Instrument Serif + 霞鹜文楷标题栈），标题不再改 400 字重 / -0.012em 字距，`.hero-sub` 字距与 `em` 斜体一并收回；两主题现共用同一字体栈（`--font-display` Syne→Plus Jakarta→Noto Sans SC、`--font-ui` Inter→Noto Sans SC）和同一套标题排版，切换主题只换配色与金边/纸纹质感。仅保留古金 `em` 强调色。
+- **清理**：删除已无引用的 Instrument Serif 两枚 woff2（根目录 + `chrome_extension/fonts/` 各一份）与 `@font-face`；霞鹜文楷子集继续随包（英语学习页正文/学习卡共用）。
+- **验证**：`tests/theme.test.mjs` 78→**81 项**（`--font-display` 全文件仅 `:root` 一处声明、§12 鎏金层零 font-family/font-weight/letter-spacing/font-style 覆盖、Instrument Serif 零残留、霞鹜文楷双副本存在）；浏览器实测奶油/鎏金两主题在 `index.html` 与 `english_learning.html` 的 body/h1/h2/按钮计算字体、字重、字距完全一致，配色照常切换（背景 #f5f1ea ↔ #0b0d10）。
 
 ### v0.60.2 (2026-12-14)
 - **API 配置默认收起**：英语学习页首次进入/刷新后 `#apiConfig-content` 默认 `collapsed`（收起），点击标题或键盘 Enter/Space 才展开；同步 `aria-expanded`，不再每次占满首屏。
