@@ -704,7 +704,7 @@
                     '3. context 场景卡：给 2 个高频职场搭配/用法，sents 恰好 2 句不同场景例句（Slack / 邮件 / 会议），tip 讲语气或使用边界；tag 要换一个更具体的场景。\n' +
                     '4. expand 拓展卡：给词族、近反义或易混词，sents 恰好 2 句进阶例句，tip 讲易错点或语体差异；tag 换第三个场景或主题。\n' +
                     '5. 三张卡的 meaning、sents、tip、syn 不得照抄；目标词必须在每句例句中原样出现；内容各有侧重，但 word / ipa / pos 必须一致。ipa 用美式音标 /…/，pos 用 n. / v. / adj. / adv. / phr. v. 等。\n' +
-                    '6. 每张卡给不同的 imageQuery：2–5 个英文具体名词，分别匹配该卡侧重的画面（核心→实物/动作；场景→办公室/会议；拓展→书写/对比/词族），不要文字、logo、抽象词。\n' +
+                    '6. 每张卡给不同的 imageQuery：1–4 个纯英文具体名词短语（最后一个词必须是要拍的那个主体，如 whiteboard / apple / charging station），分别匹配该卡侧重的画面（核心→实物或动作；场景→办公室或会议；拓展→书写、对比、词族）；抽象词、中文、整句、文字、logo 一律不要——搜不到就留空。\n' +
                     '只返回一个 JSON 对象，不要 markdown 代码围栏、不要任何解释：\n' +
                     '{"kind":"cards","mode":"word","cards":[{"word":"","style":"core","ipa":"","pos":"","tag":"","cn":"","meaning":"","sents":[{"en":"","cn":""}],"tip":"","syn":"","imageQuery":""}]}';
             }
@@ -715,7 +715,7 @@
                 '3. context 场景卡：translation 换一种更口语的说法；structure 写「场景 · 使用场合」；chunks 选 2–4 个体现语气的片段；tip 讲潜台词、礼貌程度或使用边界；alts 给 2 个同义改写。\n' +
                 '4. upgrade 升级卡：translation 给更精炼的译文；structure 写「升级 · 正式/简洁/高级」；chunks 选 2–4 个升级表达；tip 讲升级后的语气差异或易错点；alts 给 2 个更正式或更地道的改写。\n' +
                 '5. 三张卡的 translation、chunks、tip、alts 不得照抄；各有侧重，但 sentence 必须一致。\n' +
-                '6. 每张卡给不同的 imageQuery：2–4 个英文具体名词，分别匹配该卡侧重（结构→会议白板；场景→办公室/通勤；升级→正式邮件/演示），不要文字、logo、抽象词。\n' +
+                '6. 每张卡给不同的 imageQuery：1–4 个纯英文具体名词短语（最后一个词必须是要拍的那个主体，如 whiteboard / subway platform / email draft），分别匹配该卡侧重（结构→会议白板；场景→办公室或通勤；升级→正式邮件或演示）；抽象词、中文、整句、文字、logo 一律不要——搜不到就留空。\n' +
                 '只返回一个 JSON 对象，不要 markdown 代码围栏、不要任何解释：\n' +
                 '{"kind":"cards","mode":"sentence","cards":[{"sentence":"","style":"structure","translation":"","structure":"","chunks":[{"text":"","note":""}],"tip":"","alts":[],"imageQuery":""}]}';
         }
@@ -734,6 +734,7 @@
         function cardStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 
         // 无 imageQuery 时的兜底：取句子里的实词，或直接用单词本身
+        // （只保留实词，长度 1–5，见 saneImageQuery 对 AI 返回值的校验）
         const IMG_STOP = new Set(('a an the and or but if so to of in on at for with from by as is are was were be been being this that these those it its we our you your they their he she his her i me my not no do does did have has had will would can could should may might must very just about after before over under into out up down than then there here what which who whom whose when where why how').split(' '));
         function fallbackImageQuery(text) {
             const words = String(text || '').toLowerCase().replace(/[^a-z0-9'\-\s]/g, ' ').split(/\s+/)
@@ -761,7 +762,7 @@
                     tip: cardStr(card.tip),
                     syn: cardStr(card.syn),
                     style: cardStr(card.style) || styleFallback || '',
-                    imageQuery: cardStr(card.imageQuery) || cardStr(card.image_query) || word
+                    imageQuery: saneImageQuery(card.imageQuery || card.image_query, word)
                 };
             }
             const sentence = cardStr(card.sentence) || fallback;
@@ -780,7 +781,7 @@
                 tip: cardStr(card.tip),
                 alts: alts,
                 style: cardStr(card.style) || styleFallback || '',
-                imageQuery: cardStr(card.imageQuery) || cardStr(card.image_query) || fallbackImageQuery(sentence)
+                imageQuery: saneImageQuery(card.imageQuery || card.image_query, fallbackImageQuery(sentence))
             };
         }
 
@@ -812,7 +813,9 @@
             const img = c.img
                 ? '<img src="' + fcAttr(c.img) + '" alt="' + fcAttr(alt) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
                 : '';
-            return '<div class="el-fc-media' + (c.img ? ' has-img' : '') + '" data-img-query="' + fcAttr(q) + '">' +
+            const anchor = mode === 'word' ? String(c.word || '') : fallbackImageQuery(c.sentence);
+            return '<div class="el-fc-media' + (c.img ? ' has-img' : '') + '" data-img-query="' + fcAttr(q) +
+                '" data-img-anchor="' + fcAttr(anchor) + '">' +
                 '<span class="el-fc-media-fallback" aria-hidden="true">' + escapeHtml(fallback) + '</span>' + img + '</div>';
         }
 
@@ -932,15 +935,40 @@
             }).join('\n');
         }
 
-        // ===== 卡片配图（Openverse，CC0/公共领域，无需 key；失败则保留渐变+首字母） =====
-        const CARD_IMG_CACHE_KEY = 'englishCardImageCacheV6';
+        // ===== 卡片配图（Openverse，CC0/公共领域，无需 key）=====
+        // 相关性优先于「有图」：Openverse 是全文检索，抽象词与技术词命中的往往是档案照片
+        // 说明文字里的同形词——真机实测 `schedule` 返回 F-35 战机（标题里是 scheduled）、
+        // `onboarding` 返回军舰甲板（on board）、`fixture` 返回教堂彩窗、`salt` 返回圣经文句。
+        // 因此：① 只认「整词命中」（scheduled ≠ schedule）；② 重试链只允许保留 ≥2 个实词的
+        // 相邻组合，绝不退化成单个泛词；③ 凑不出讲得通的图就返回空，走渐变+首字母排版兜底
+        // ——一张与词义无关的照片比没有照片更糟（它会同时污染用户对词的记忆）。
+        const CARD_IMG_CACHE_KEY = 'englishCardImageCacheV7';
+        const CARD_IMG_LEGACY_KEYS = ['englishCardImageCacheV6'];
         const CARD_IMG_TTL = 30 * 24 * 60 * 60 * 1000;
+        const CARD_IMG_NOISE = /\b(3d|render|rendering|illustration|clipart|clip art|drawing|vector|logo|diagram|chart|map)\b/i;
+        // 档案照片标题里到处是这些词，靠它们锚定会串味（真机：「salt spray test」配到
+        // 飞行测试中队、「aging test fixture」配到三位一体核试验，都是因为命中了 test）
+        const IMG_GENERIC = new Set('test tests photo pictures day time people person team office meeting work jobs news view case part side lot group house area'.split(' '));
 
         function readImageCache() {
             try {
                 const o = JSON.parse(localStorage.getItem(CARD_IMG_CACHE_KEY) || '{}');
                 return o && typeof o === 'object' ? o : {};
             } catch (e) { return {}; }
+        }
+        // 清掉旧版本缓存：V6 里存着「单泛词凑出来的错图」，留着会继续顶替新结果
+        function dropLegacyImageCache() {
+            try { CARD_IMG_LEGACY_KEYS.forEach(k => localStorage.removeItem(k)); } catch (e) {}
+        }
+        // hydrate 会并发发起多张配图查询，每个查询都持有自己那份 cache 快照；
+        // 直接整体覆盖写会把先完成的结果冲掉（实测：9 张卡只剩 1 个缓存键）。
+        // 写回前重读合并，只加不删。
+        function rememberCardImage(key, val) {
+            try {
+                const fresh = readImageCache();
+                fresh[key] = val;
+                writeImageCache(fresh);
+            } catch (e) {}
         }
         function writeImageCache(cache) {
             try {
@@ -951,51 +979,109 @@
             } catch (e) {}
         }
 
-        async function searchCardImage(query, used) {
+        function imgWords(s) {
+            return String(s || '').toLowerCase().match(/[a-z0-9][a-z0-9'\-]+/g) || [];
+        }
+        // 查询侧实词：过短或虚词一律剔除，避免把它们当成检索锚点
+        function imgTokens(q) {
+            return imgWords(q).filter(w => w.length > 2 && !IMG_STOP.has(w));
+        }
+        // AI 给的 imageQuery 经常失焦（中文、整句、抽象词）。只接受 1–5 个英文实词，
+        // 否则退回词本身 / 句中实词，让检索锚点始终贴在词义上。
+        function saneImageQuery(raw, fallbackQ) {
+            const fb = String(fallbackQ || '').trim();
+            const s = cardStr(raw).replace(/\s+/g, ' ');
+            if (!s || /[\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(s)) return fb;
+            const t = imgTokens(s);
+            if (!t.length || t.length > 5) return fb;
+            return t.join(' ');
+        }
+        // 整词相关性：标题与 tags 分开统计（tags 是策展关键词，权重更高）
+        function imgRelevance(it, tokens) {
+            const titleSet = new Set(imgWords(it.title));
+            const tagSet = new Set(imgWords((Array.isArray(it.tags) ? it.tags : [])
+                .map(t => (t && t.name) || '').join(' ')));
+            let titleHits = 0, tagHits = 0, headHit = false;
+            // 中心词取「最后一个非泛词实词」：test/office 这类词不能代表画面主体
+            const anchor = tokens.filter(w => !IMG_GENERIC.has(w));
+            const head = anchor.length ? anchor[anchor.length - 1] : tokens[tokens.length - 1];
+            tokens.forEach(function (w) {
+                if (titleSet.has(w)) titleHits += 1;
+                if (tagSet.has(w)) tagHits += 1;
+            });
+            if (head && (titleSet.has(head) || tagSet.has(head))) headHit = true;
+            const hitSet = new Set([...tokens].filter(w => titleSet.has(w) || tagSet.has(w)));
+            const hits = hitSet.size;
+            const strongHit = anchor.length === 0 || anchor.some(w => titleSet.has(w) || tagSet.has(w));
+            // 单词查询：整词命中即可。多词查询：非泛词中心词必须命中**且**至少两个实词命中。
+            const ok = hits >= 1 && strongHit && (tokens.length === 1 || (headHit && hits >= 2));
+            return { ok: ok, score: tagHits * 3 + titleHits * 2 + (headHit ? 2 : 0) };
+        }
+        // 窄化重试只允许「保留 ≥2 个实词的相邻组合」——单个泛词（fixture / salt / rack）
+        // 一定搜得出东西，但那已经是别的东西了，正是“配图与词义不符”的主要来源
+        function cardImageTries(q0) {   // 最多 4 次窄化，宁可无图不可错图
+            const tries = [q0];
+            const t = imgTokens(q0);
+            const joined = t.join(' ');
+            if (joined && joined !== q0) tries.push(joined);
+            if (t.length > 2) {
+                tries.push(t.slice(0, 2).join(' '));
+                tries.push(t.slice(-2).join(' '));
+            }
+            return Array.from(new Set(tries.filter(Boolean))).slice(0, 4);
+        }
+        function cardImageShapeOK(r) {
+            const w = Number(r.width) || 0, h = Number(r.height) || 0;
+            if (w < 500 || h < 300) return false;
+            const ar = w / h;
+            if (ar < 1.15 || ar > 2.25) return false;
+            if (CARD_IMG_NOISE.test(String(r.title || ''))) return false;
+            if (/\.(svg|gif)(\?|$)/i.test(String(r.url || ''))) return false;
+            return true;
+        }
+
+        async function searchCardImage(query, used, anchor) {
             const q0 = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 80);
             if (!q0 || !navigator.onLine) return '';
             const cache = readImageCache();
-            if (cache[q0] && (Date.now() - (cache[q0].ts || 0) < CARD_IMG_TTL) && !used.has(cache[q0].url)) {
-                return cache[q0].url;
+            const ck = q0 + '|' + String(anchor || '').trim();
+            if (cache[ck] && (Date.now() - (cache[ck].ts || 0) < CARD_IMG_TTL) && !used.has(cache[ck].url)) {
+                return cache[ck].url;
             }
-            const tries = [q0];
-            const shortQ = fallbackImageQuery(q0);
-            if (shortQ && shortQ !== q0) tries.push(shortQ);
-            // 场景句常搜不到整句：再退化到前两个实词 / 最后一个词 / 单个关键词
-            const parts = (shortQ || q0).split(' ').filter(w => w.length > 2 && !IMG_STOP.has(w));
-            if (parts.length > 2) tries.push(parts.slice(0, 2).join(' '));
-            if (parts.length > 1) tries.push(parts[parts.length - 1]);
-            parts.slice(0, 3).forEach(w => tries.push(w));
-            const uniqTries = Array.from(new Set(tries.filter(Boolean))).slice(0, 5);
-            for (const q of uniqTries) {
+            const tokens = imgTokens(q0);
+            if (!tokens.length) return '';
+            // 词锚定：AI 给的短语过窄搜不到时，最后用「单词本身 / 句子实词」再试一次
+            const anchorQ = imgTokens(anchor || '').join(' ');
+            const tries = cardImageTries(q0);
+            if (anchorQ && anchorQ !== q0 && anchorQ !== imgTokens(q0).join(' ')) tries.push(anchorQ);
+            for (const q of tries) {
+                const qt = q === q0 ? tokens : imgTokens(q);
                 try {
                     const u = 'https://api.openverse.org/v1/images/?q=' + encodeURIComponent(q) +
-                        '&license=cc0,pdm&page_size=8&mature=false';
+                        '&license=cc0,pdm&page_size=20&mature=false';
                     const res = await fetch(u, { headers: { 'Accept': 'application/json' } });
                     if (!res.ok) continue;
                     const data = await res.json();
-                    const list = (Array.isArray(data.results) ? data.results : []).filter(r => {
-                        const w = Number(r.width) || 0, h = Number(r.height) || 0;
-                        if (w < 500 || h < 300) return false;
-                        const ar = w / h;
-                        if (ar < 1.15 || ar > 2.25) return false;
-                        // 排除 3D 渲染/插画/图表/logo，优先真实摄影，避免卡片配图“廉价感”
-                        const title = String(r.title || '');
-                        if (/\b(3d|render|rendering|illustration|clipart|clip art|drawing|vector|logo|diagram|chart|map)\b/i.test(title)) return false;
-                        if (/\.(svg|gif)(\?|$)/i.test(String(r.url || ''))) return false;
-                        return true;
+                    const seenTitles = new Set();
+                    const cands = [];
+                    (Array.isArray(data.results) ? data.results : []).forEach(function (r) {
+                        if (cands.length >= 3) return;            // 只看相关度前三，别拿全池高分覆盖前排好结果
+                        if (!cardImageShapeOK(r)) return;
+                        const key = String(r.title || '').slice(0, 40).toLowerCase();
+                        if (key && seenTitles.has(key)) return;   // 同一组图刷榜（真机「Team Andersen」三连）
+                        if (key) seenTitles.add(key);
+                        if (used.has(r.url) || used.has(r.thumbnail)) return;
+                        const g = imgRelevance(r, qt);
+                        if (!g.ok) return;
+                        cands.push({ url: r.thumbnail || r.url, title: r.title, score: g.score });
                     });
-                    const pick = list.find(r => !used.has(r.url)) || list[0];
-                    if (!pick) continue;
+                    const best = cands.length ? cands.reduce((a, b) => (b.score > a.score ? b : a)) : null;
+                    if (!best || !best.url) continue;
                     // 统一走 Openverse 缩略图代理：Flickr/Stocksnap 直链在部分地区会 403 或被墙
-                    const url = pick.thumbnail || pick.url;
-
-                    if (!url) continue;
-                    used.add(pick.url);
-                    used.add(url);
-                    cache[q0] = { url: url, ts: Date.now() };
-                    writeImageCache(cache);
-                    return url;
+                    used.add(best.url);
+                    used.add(best.title);
+                    rememberCardImage(ck, { url: best.url, ts: Date.now(), q: q, score: best.score });
+                    return best.url;
                 } catch (e) {}
             }
             return '';
@@ -1003,10 +1089,14 @@
 
         function hydrateCardImages(root, mode, cards) {
             if (!root || !Array.isArray(cards)) return;
+            dropLegacyImageCache();
             const slots = root.querySelectorAll('.el-fc-media');
             const used = new Set();
             slots.forEach(function (slot, i) {
-                const card = cards[i] || {};
+                // 槽位→卡片按 data-card-index 对齐（DOM 顺序被样式或复用打乱时不会串图）
+                const host = slot.closest ? slot.closest('.el-flashcard') : null;
+                const idx = host && host.dataset.cardIndex != null ? Number(host.dataset.cardIndex) : i;
+                const card = cards[idx] || {};
                 if (slot.querySelector('img')) {
                     if (card.img) used.add(card.img);
                     return;
@@ -1014,7 +1104,7 @@
                 let q = slot.getAttribute('data-img-query') || '';
                 if (!q) q = mode === 'word' ? card.word : fallbackImageQuery(card.sentence);
                 if (!q) return;
-                searchCardImage(q, used).then(function (url) {
+                searchCardImage(q, used, slot.getAttribute('data-img-anchor') || '').then(function (url) {
                     if (!url || !slot.isConnected || slot.querySelector('img')) return;
                     const img = document.createElement('img');
                     img.alt = mode === 'word' ? ('配图：' + (card.word || '')) : ('配图：' + (card.sentence || ''));

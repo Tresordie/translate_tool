@@ -70,7 +70,7 @@ python server.py --port 8765 --token mysecret   :: 指定端口与访问口令
 | GET | `/api/history?limit=50` | 历史（新→旧；补发/手动/演练/放弃标记，每条含 `id`） |
 | DELETE | `/api/history/<id>` | 删除单条历史 |
 | DELETE | `/api/history` | 清空全部历史（不影响任务） |
-| GET | `/api/messages` | **读聊天记录** `?target=wxid或名称&start=&end=`（本地 ISO；缺省 `hours=24`）。经 wechatauto-replica 本地解密读取，返回 `{messages:[{time,sender_name,type,content}], display, scanned}` |
+| GET | `/api/messages` | **读聊天记录** `?target=wxid或名称&start=&end=`（本地 ISO；缺省 `hours=24`）。经 wechatauto-replica 本地解密读取，返回 `{messages:[{time,sender_name,type,content}], display, scanned, meta}`；**发言人以消息自带的「账号:」前缀 + 群成员名册判定**（上游 `SenderName2Id` 跨分片串号不可信），正文不含界面上看不到的账号前缀；`meta.dropped`/`meta.scan_capped` 非 0/true 表示窗口或会话消息超出上限（页面会提示「未读全」） |
 | POST/GET | `/api/summaries` | 保存/列出聊天记录 AI 总结记录（服务端存 `data/summaries.json`，上限 100） |
 | DELETE | `/api/summaries/<id>` · `/api/summaries` | 删除单条 / 清空总结记录 |
 | GET/PUT | `/api/settings` | 云同步设置 `{drive_path, auto_backup, git_auto}`（PUT 带 `test:true` 保存即试写；git 模式返回 `git_repo/git_join_mode/last_git_*`） |
@@ -115,6 +115,7 @@ python server.py --port 8765 --token mysecret   :: 指定端口与访问口令
 | 19 | 微信停在登录界面 | 扫码登录后自动恢复 |
 
 **聊天记录读取异常**：报「database disk image is malformed」≠ 数据损坏——微信活跃写入时上游会读到撕裂的临时合并副本（常见于刚聊过的群，尤其个别成员不在索引、回查 contact.db 昵称时触发）。服务内置三级自愈：重置连接重试 → 清合并缓存强制重建 → 昵称查询失败降级为 ID 显示、不阻断整次读取（日志可见）。仍持续失败时完全退出并重启 PC 微信（触发 WAL 检查点），再用微信「设置 → 通用 → 故障修复」处理。
+**发言人与微信里不一致 / 正文带 `wxid_xxx:` 前缀**：v0.60.4 已修（读取改为按消息自带的账号前缀 + 群成员名册定人，并剥离界面上并不显示的「账号:\n」前缀）。若仍在旧版服务上见到这类输出，重启 `wechat_scheduler` 服务即可。剩余两种中性标签是**有意的**：群成员名单读取失败或发言人已退群时显示「群成员」，撤回等提示显示「系统」——宁可不写名字，也不用一个串号串出来的错名字污染 AI 总结的责任人判定。
 
 ## 五、代码结构
 

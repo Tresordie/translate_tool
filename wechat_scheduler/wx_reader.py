@@ -17,6 +17,19 @@ _lock = threading.Lock()
 _db = None
 _last_db = [None]  # 最近一次成功构造的实例：_db 被重置后仍能定位其 workdir 清缓存
 _nick_cache = {}
+_disp_cache = {}   # 严格昵称解析缓存（只缓存查得到的，避免一次撕裂把「查不到」固化）
+_self_cache = [None]  # 本人 (wxid, 显示名)；None = 尚未取
+
+# ---- 发言人身份判定（微信 4.x 真机结论）----
+# 群聊消息在库内的 content 形如「发送者账号:\n真实正文」，这个前缀在微信界面上并
+# 不显示；而上游 _msg_row_to_dict 的 sender_username 走 message_resource.db
+# SenderName2Id 的 rowid 取号，消息按库分片各有一套编号，跨片必然串号（真机 2139 条
+# 群消息验证：同一 sender_id 在不同分片解析成完全不同的人，且解析出来的人多数根本不
+# 在该群成员表里，本人消息更是被统一打成会话名）。所以：发言人一律以 content 前缀为
+# 准（前缀就是发送者账号），sender_username 仅在命中会话名册时才当弱回退，本人由
+# sender_id==2 判定。
+_SENDER_PREFIX = re.compile(r"^([A-Za-z0-9_\-@\.]{2,64}):[ \t]?\n")
+_SELF_SENDER_ID = "2"
 
 # 引用/卡片/撤回类消息的 content 是微信协议 XML（<msgsource>/<appmsg>/<refermsg>…），
 # 直接进预览与 AI 语料会全是标签噪音；提取其中的 <title>/<content> 语义文本代替。
@@ -99,6 +112,9 @@ def _reset_db():
     global _db
     with _lock:
         _db = None
+    _nick_cache.clear()
+    _disp_cache.clear()
+    _self_cache[0] = None   # 换账号/重连后本人昵称必须重取
 
 
 def _purge_merged_cache():
@@ -115,6 +131,8 @@ def _purge_merged_cache():
         db = _last_db[0]
     _last_db[0] = None
     _nick_cache.clear()
+    _disp_cache.clear()
+    _self_cache[0] = None
     wd = getattr(db, "workdir", None) if db else None
     if not wd or not os.path.isdir(wd):
         return 0
@@ -131,20 +149,29 @@ def _purge_merged_cache():
 
 
 def _install_nickname_guard(db):
-    """上游 _msg_row_to_dict 对索引未命中的 sender_id 会回查 contact.db 取昵称；
+    """上游 _msg_row_to_dict 对索引未命中的 sender_id 会逐条回查 contact.db 取昵称；
     活跃会话期间 contact.db 合并副本偶发 malformed，会让整次读取功亏一篑。
-    类级守卫：昵称查询失败降级为空串（发送人回退显示 ID），不影响消息主体读取。"""
+    类级守卫双职责：① 查询失败降级为空串（只影响标签，不影响消息主体读取）；
+    ② 按实例缓存成功结果——一次群聊读取能把回查放大成上千次查询。
+    失败结果不缓存，避免一次撕裂把某个人的昵称永久固化成空。"""
     cls = type(db)
     if getattr(cls.get_nickname, "_wxguard", False):
         return
     orig = cls.get_nickname
 
     def safe(self, user, *a, **kw):
+        cache = self.__dict__.setdefault("_wxnick_cache", {})
+        key = str(user)
+        if key in cache:
+            return cache[key]
         try:
-            return orig(self, user, *a, **kw)
+            got = orig(self, user, *a, **kw)
         except Exception as e:
             print("[wx-schedule] 昵称查询降级(%s)：%s" % (user, e), flush=True)
             return ""
+        if got and len(cache) < 4000:
+            cache[key] = got
+        return got
 
     safe._wxguard = True
     cls.get_nickname = safe
@@ -186,21 +213,138 @@ def _nickname(db, wxid):
     return name
 
 
+def _display_of(db, user):
+    """严格昵称查询：查不到（或 contact.db 异常）返回空串。
+
+    与 _nickname 的区别在于语义：_nickname 找不到时把账号本身当名字回退（显示层
+    宁可看到 wxid 也不留空），而发言人判定要回答的是「到底认不认识这个人」，
+    两者混用会把账号串当成人名写进 AI 语料。
+    """
+    u = str(user or "")
+    if not u:
+        return ""
+    if u in _disp_cache:
+        return _disp_cache[u]
+    name = ""
+    try:
+        got = str(db.get_nickname(u) or "")
+        if got and got != u:
+            name = got
+    except Exception:
+        name = ""
+    if name and len(_disp_cache) < 4000:
+        _disp_cache[u] = name
+    return name
+
+
+def _self_identity(db):
+    """本人 (wxid, 显示名)；取不到时降级 ("", "")，只影响标签不影响读取。"""
+    if _self_cache[0] is None:
+        wxid = name = ""
+        try:
+            info = db.get_self_info() or {}
+            wxid = str(info.get("username") or "")
+            name = str(info.get("remark") or info.get("nick_name") or wxid)
+        except Exception as e:
+            print("[wx-schedule] 本人昵称获取降级：%s" % e, flush=True)
+        _self_cache[0] = (wxid, name)
+    return _self_cache[0]
+
+
+class _Roster(object):
+    """会话发言人名册：账号 → 微信界面显示名（备注优先，同微信一致）。"""
+
+    def __init__(self, db, username, disp):
+        self.is_room = str(username or "").endswith("@chatroom")
+        self.peer = str(username or "")
+        self.peer_name = disp or ""
+        self.self_wxid, self.self_name = _self_identity(db)
+        self.names = {}
+        if self.is_room:
+            try:
+                for m in db.get_group_members(username) or []:
+                    u = str(m.get("username") or "")
+                    if u:
+                        self.names[u] = str(m.get("remark") or m.get("nick_name") or u)
+            except Exception as e:
+                print("[wx-schedule] 群成员名单读取降级：%s" % e, flush=True)
+        elif self.peer:
+            self.names[self.peer] = self.peer_name or self.peer
+        if self.self_wxid:
+            self.names.setdefault(self.self_wxid, self.self_name or self.self_wxid)
+
+
+def _split_sender(db, roster, raw):
+    """拆「发送者账号:\n」前缀 → (wxid, 显示名, 正文, 是否命中)。
+
+    只有前缀账号能对上本会话成员或通讯录时才剥离并据此改名：真人判定
+    「note:\n正文」这类巧合，认不出就整段保留，绝不吞掉正文。
+    """
+    m = _SENDER_PREFIX.match(raw)
+    if not m:
+        return "", "", raw, False
+    token = m.group(1)
+    name = roster.names.get(token) or _display_of(db, token)
+    if not name:
+        return "", "", raw, False
+    body = raw[m.end():]
+    return token, name, (body if body.strip() else raw), True
+
+
+def _fallback_sender(roster, row, mtype):
+    """没有可用前缀时的发言人判定：系统提示 → 本人 → 名册命中的 sender_username → 对方/群成员。
+
+    宁可显示「群成员」也不写出一个串号串出来的错名字——错名字会直接污染 AI 总结的
+    责任人归属，这正是「读取结果和实际内容不符」的主要来源。
+    """
+    if mtype == "系统消息":
+        return "", "系统"
+    if str(row.get("sender_id") or "") == _SELF_SENDER_ID:
+        return roster.self_wxid, roster.self_name or "我"
+    su = str(row.get("sender_username") or "")
+    if su and su in roster.names:
+        return su, roster.names[su]
+    if not roster.is_room:
+        return roster.peer, roster.peer_name or roster.peer
+    return "", "群成员"
+
+
+def _refine_type(mtype, raw):
+    """引用回复在库里与文件/链接同为 type=49，界面显示是「引用」，按 refermsg 细分。"""
+    if mtype == "文件/链接/卡片" and "<refermsg" in raw[:4000].lower():
+        return "引用"
+    return mtype
+
+
 def resolve_target(db, target):
     """wxid/群号直接使用；否则按名称搜联系人（唯一匹配才放行）。返回 (username, 显示名)。"""
     t = str(target or "").strip()
     if not t:
         raise ReaderError("请指定会话（wxid 或名称）")
-    if t == "filehelper" or t.startswith("wxid_") or t.endswith("@chatroom"):
+    if t.endswith("@chatroom"):
+        # 群名不在 _nick_cache 的常规路径里（contact 撕裂时会退化成裸群号），
+        # 优先用群名专用查询，页面标题才与微信列表一致。
+        name = ""
+        try:
+            name = str(db.group_id_to_name(t) or "")
+        except Exception:
+            name = ""
+        return t, name or _nickname(db, t) or t
+    if t == "filehelper" or t.startswith("wxid_"):
         return t, _nickname(db, t) or t
     try:
         hits = db.search_contact(t) or []
     except Exception as e:
         raise _DbCorrupt(e) if _is_corrupt(e) else ReaderError("搜索联系人失败：%s" % e)
-    exact = [h for h in hits if str(h.get("nick_name") or h.get("remark") or "") == t] or hits
+    # 微信界面显示的是「备注优先」，所以昵称与备注任一精确相等都算命中，
+    # 显示名同样备注优先（否则手输备注名会报「匹配到 N 个」或显示成昵称）。
+    def _cands(h):
+        return [str(h.get("nick_name") or ""), str(h.get("remark") or "")]
+
+    exact = [h for h in hits if t in _cands(h)] or hits
     if len(exact) == 1:
         h = exact[0]
-        return str(h.get("username") or ""), str(h.get("nick_name") or h.get("remark") or t)
+        return str(h.get("username") or ""), (str(h.get("remark") or "") or str(h.get("nick_name") or "") or t)
     if not exact:
         raise ReaderError("未找到名为「%s」的联系人/群（可在列表中点选以使用 wxid）" % t)
     raise ReaderError("「%s」匹配到 %d 个联系人，请改用 wxid 或更精确的备注名" % (t, len(exact)))
@@ -210,6 +354,7 @@ def _read_once(target, start_ts, end_ts, scan_limit, max_rows):
     db = _get_db()
     _last_db[0] = db
     username, disp = resolve_target(db, target)
+    roster = _Roster(db, username, disp)
     try:
         rows = db.get_messages(username, limit=scan_limit)  # 新→旧
     except Exception as e:
@@ -222,26 +367,41 @@ def _read_once(target, start_ts, end_ts, scan_limit, max_rows):
             continue
         if ct < start_ts or ct > end_ts:
             continue
-        mtype = str(r.get("type") or "")
-        content = clean_content(mtype, r.get("content"))
+        raw = r.get("content")
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", "replace")
+        raw = str(raw or "")
+        mtype = _refine_type(str(r.get("type") or ""), raw)
+        swxid, sname, body, matched = _split_sender(db, roster, raw)
+        content = clean_content(mtype, body)
         if not content:
             content = "[%s]" % (mtype or "消息")
-        sender = str(r.get("sender_username") or "")
+        content = content.replace("\u2005", " ")  # @ 提及后的分隔符，界面不可见
+        if not matched:
+            swxid, sname = _fallback_sender(roster, r, mtype)
         out.append({
             "time": datetime.fromtimestamp(ct).strftime("%Y-%m-%d %H:%M:%S"),
-            "sender_wxid": sender,
-            "sender_name": _nickname(db, sender) or disp,
+            "sender_wxid": swxid,
+            "sender_name": sname,
             "type": mtype,
-            "content": content[:2000],
+            "content": content[:2000] + ("…" if len(content) > 2000 else ""),
         })
-    return out[-max_rows:], len(rows), disp
+    dropped = max(0, len(out) - max_rows) if max_rows else 0
+    kept = out[-max_rows:] if max_rows else out
+    meta = {"hit": len(out), "dropped": dropped, "kept": len(kept),
+            "scan_capped": len(rows) >= scan_limit,
+            "scan_limit": scan_limit, "max_rows": max_rows}
+    return kept, len(rows), disp, meta
 
 
-def read_messages(target, start_ts, end_ts, scan_limit=3000, max_rows=800):
+def read_messages(target, start_ts, end_ts, scan_limit=20000, max_rows=1500):
     """读取 [start_ts, end_ts]（unix 秒，闭区间）内的消息，时间升序。
 
-    返回 (messages, scanned_count, display_name)。
-    messages: [{time, sender_wxid, sender_name, type, content}]
+    返回 (messages, scanned_count, display_name, meta)。
+    messages: [{time, sender_wxid, sender_name, type, content}]——发言人取自信
+    content 前缀（见 _SENDER_PREFIX 注释），正文不含微信界面上看不到的账号前缀。
+    meta: {hit 窗口内命中, dropped 因上限丢弃, kept 实际返回, scan_capped 扫描是否触顶,
+           scan_limit, max_rows}，供页面如实提示「读到的不是全部」。
     非文本消息保留 [图片]/[语音] 等类型占位。
 
     自愈：微信恰在写入时读到的「malformed」多为上游把撕裂的合并临时库缓存固化，
@@ -264,4 +424,4 @@ def read_messages(target, start_ts, end_ts, scan_limit=3000, max_rows=800):
             raise ReaderError("数据库镜像持续损坏（%s）：已自动重建连接并清理合并缓存仍失败，"
                               "请完全退出并重启 PC 微信（触发 WAL 检查点）再试；"
                               "若仍失败，用该会话所在微信的「设置→通用→故障修复」修复本地存储" % e)
-    return [], 0, ""
+    return [], 0, "", {}

@@ -186,6 +186,28 @@ const fmtQ = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '
 const msgsRange = await api('GET', `/api/messages?target=filehelper&start=${encodeURIComponent(fmtQ(new Date(now2 - 86400000)))}&end=${encodeURIComponent(fmtQ(now2))}`);
 assert(msgsRange.status !== 400, '合法 start&end 不再误报时间格式错误（502=缺依赖可行动错误）');
 
+// ===== 聊天记录保真（v0.60.4 回归：发言人取 content 前缀，截断必须如实上报） =====
+const readerSrc = readFileSync(path.join(ROOT, 'wechat_scheduler', 'wx_reader.py'), 'utf8');
+const serverSrc = readFileSync(SERVER, 'utf8');
+assert(/_SENDER_PREFIX = re\.compile/.test(readerSrc) && /def _split_sender/.test(readerSrc)
+  && /def _fallback_sender/.test(readerSrc) && /class _Roster/.test(readerSrc),
+  'wx_reader 以 content 前缀判定发言人（上游 SenderName2Id 跨分片串号不可信）');
+assert(!/_nickname\(db, sender\) or disp/.test(readerSrc), '不再用会话名顶替发言人（本人/对方须实名）');
+assert(/return kept, len\(rows\), disp, meta/.test(readerSrc), 'read_messages 返回 meta（hit/dropped/scan_capped）');
+assert(/msgs, scanned, disp, meta = read_messages/.test(serverSrc) && /"meta": meta/.test(serverSrc),
+  '/api/messages 透传 meta 供页面提示「读到的不是全部」');
+const jsHost = readFileSync(path.join(ROOT, 'wechat_schedule.js'), 'utf8').replace(/\r\n/g, '\n');
+const jsExt = readFileSync(path.join(ROOT, 'chrome_extension', 'wechat_schedule.js'), 'utf8').replace(/\r\n/g, '\n');
+function sumSlice(src) {
+  const a = src.indexOf('// ===== 聊天记录 AI 总结 =====');
+  const b = src.indexOf('  // ---- 输出语言下拉');
+  return a >= 0 && b > a ? src.slice(a, b) : '';
+}
+const sHost = sumSlice(jsHost);
+assert(sHost.length > 1500 && sHost === sumSlice(jsExt), '聊天记录总结模块双副本逐字一致');
+assert(/function sumStatsText\(d\)/.test(sHost) && sHost.includes('meta.dropped') && sHost.includes('meta.scan_capped'),
+  '页面按 meta 如实提示截断/触顶');
+
 // 总结记录 CRUD
 const sum1 = await api('POST', '/api/summaries', { display: '测试会话', window: 'w', count: 5, result: '## 📌 内容重点\n- x' });
 assert(sum1.data.ok && sum1.data.item.id, '保存总结记录');

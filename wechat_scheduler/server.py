@@ -617,12 +617,16 @@ class Handler(BaseHTTPRequestHandler):
             if start_dt >= end_dt:
                 return self._json({"ok": False, "error": "开始时间需早于结束时间"}, 400)
             try:
-                msgs, scanned, disp = read_messages(target, int(start_dt.timestamp()), int(end_dt.timestamp()))
+                msgs, scanned, disp, meta = read_messages(target, int(start_dt.timestamp()), int(end_dt.timestamp()))
             except ReaderError as e:
                 return self._json({"ok": False, "error": str(e)}, 502)
-            log("读取聊天记录 %s %s~%s：命中 %d 条（扫描 %d）" % (disp, fmt_dt(start_dt), fmt_dt(end_dt), len(msgs), scanned))
+            meta = meta or {}
+            log("读取聊天记录 %s %s~%s：返回 %d 条（窗口内 %s·丢弃 %s·扫描 %d）" % (
+                disp, fmt_dt(start_dt), fmt_dt(end_dt), len(msgs),
+                meta.get("hit", len(msgs)), meta.get("dropped", 0), scanned))
             return self._json({"ok": True, "messages": msgs, "scanned": scanned, "display": disp,
-                               "window": {"start": fmt_dt(start_dt), "end": fmt_dt(end_dt)}})
+                               "window": {"start": fmt_dt(start_dt), "end": fmt_dt(end_dt)},
+                               "meta": meta})
         if path == "/api/listdir":
             q = parse_qs(query or "")
             info = list_dirs(str((q.get("path") or [""])[0]))
@@ -721,7 +725,8 @@ REST API（均带 CORS；设置 --token 后 /api/* 需请求头 X-Api-Token）�
   GET    /api/history?limit=50   发送历史（新→旧，含补发/手动/演练/放弃标记）
   DELETE /api/history/<id>       删除单条历史；DELETE /api/history 清空全部
   GET    /api/messages           读聊天记录 ?target=wxid或名称&start=&end=（本地 ISO；缺省 hours=24）
-                                 需 wechatauto-replica；返回 {messages:[{time,sender_name,type,content}],display,scanned}
+                                 需 wechatauto-replica；返回 {messages:[{time,sender_name,type,content}],display,scanned,meta}
+                                 meta.dropped/meta.scan_capped 非 0/true 时说明窗口消息超出上限，页面须提示「未读全」
   POST   /api/summaries          保存总结记录 {display, window, count, result}
   GET    /api/summaries          总结历史（新→旧）
   DELETE /api/summaries/<id>     删除单条总结；DELETE /api/summaries 清空

@@ -2,7 +2,7 @@
 
 > 本文档面向接手本项目的 AI 模型 / 开发者，记录项目当前状态、架构、关键决策与待办事项，避免重复踩坑。
 >
-> **当前版本**：v0.60.3 · 2026-12-15
+> **当前版本**：v0.60.4 · 2026-12-17
 > **仓库**：GitHub `Tresordie/translate_tool` · Gitee `simonyuan2019/translate_tool`（双远端推送，`origin` 同时配置 fetch GitHub + push 两个）
 
 ---
@@ -516,10 +516,30 @@ v0.20.0 对 workreport / todolist / english_learning / sidepanel 的视觉重构
 - **关键坑（必读）**：`learning-cards.css` 必须放在页面 `<style>` **之后**（文件末尾 `<link>`，不能只跟在 theme.css 后）。页面重置 `.el-wrapper * { margin:0; padding:0 }` 与本文件 `.el-fc-back { padding:… }` 特异性相同，源序在前会被清零，表现为卡片无内边距、脚注 margin-top:auto 失效、内容顶到边缘。卡片背面脚注里的 SVG 必须带 `.el-fc-hint`/`.el-fc-back-foot svg` 尺寸与 `fill:none`，否则默认 300×150 黑色 SVG 会显示成大片黑块。
 - **验证**：`tests/learning-cards.test.mjs` **60 项**；全套测试全绿；浏览器实测单词卡/句子卡生成、翻面、真实点击喇叭、自动生成与配图、语速 0.8×/0.6× 与刷新持久化、历史回放、复制、MD/HTML 导出、Iris 浅色与 Gilt 深色、1440/390 宽、4 卡居中。
 
+### 3.36 微信工具：聊天记录读取保真（v0.60.4，`wx_reader.py` 发言人判定）
+
+- **现象与根因**：页面读出的发送人与微信界面对不上，正文还夹着 `raymondben:` 之类账号串。两条根因——① 微信 4.x 群聊消息在库内 `content` 带「发送者账号:\n」前缀（界面不显示），旧读取原样透出；② 上游 `_msg_row_to_dict` 的 `sender_username` 取 `message_resource.db` `SenderName2Id` 的 **rowid**，而消息按库分片、每片各有一套编号，跨片必串号（真机 2139 条群消息：同一 `sender_id=17` 一会儿解析成「李寳川」一会儿是「raymondben」，而 raymondben 才是该群成员）。本人消息 `sender_id==2` 且 `sender_username` 为空，旧实现回退成「会话显示名」，于是自己说的话被记到群名/对方名下——AI 总结的「责任人」栏因此整片错。
+- **修复链路（`wx_reader.py`）**：`_SENDER_PREFIX` 解析前缀 → `_Roster`（`get_group_members` 名册，`remark or nick_name`，与微信显示口径一致）→ `_split_sender`（前缀账号能对上成员或通讯录才剥前缀并据此定人；认不出就整段保留，防「note:\n正文」这类巧合）→ `_fallback_sender`（系统消息→「系统」；`sid==2`→本人昵称；`sender_username` 命中名册才采信；1对1 一律归会话对象；群聊其余归「群成员」——宁可不命名也不写错名字）→ `_refine_type`（含 `<refermsg` 的 49 类标「引用」）。另把 @ 提及后的 U+2005 分隔符归一为空格（微信不可见），超长正文截断加 `…`。
+- **读全与否如实上报**：`read_messages` 三元组 → 四元组 `(messages, scanned, display, meta)`，`meta={hit,dropped,kept,scan_capped,scan_limit,max_rows}`；默认 `scan_limit` 3000→20000、`max_rows` 800→1500。`server.py` 透传 `meta`；页面 `sumStatsText(d)`（双副本）在 `dropped`/`scan_capped` 时于统计行追加「⚠ …」——旧版静默截断是「与实际内容不符」的另一来源。
+- **昵称守卫**：`_install_nickname_guard` 兼做按实例缓存成功结果（一次读取不再逐条回查 contact.db），**失败不缓存**（一次撕裂不得把昵称永久固化成空）；`_reset_db` / `_purge_merged_cache` 同步清 `_disp_cache` / `_self_cache`。
+- **会话显示名**：`resolve_target` 群号优先 `group_id_to_name`；名称搜索时昵称/备注任一精确相等即命中，显示名**备注优先**（旧实现 `nick_name or remark` 会把有备注的人显示成昵称）。
+- **验证**：`tests/test_wx_reader_clean.py` 12 项 + `tests/wx-scheduler-mock.e2e.mjs` 68 项；真机（微信 4.x + pyenv 3.12.9）「Lyft Asia」群 112 条前后对比前缀残留 0、发送人与 content 前缀计数完全一致（35/22/20 + 本人 9）；30 天大群 570 条同样归位（167/138/127/92/34）；1对1「Jonathan Chen」33 条恢复双人对谈（旧版把自己的 21 条全标成对方）。**改的是服务端 `wx_reader.py`：用户需重启 `wechat_scheduler` 服务才生效。**
+
+### 3.37 学习卡配图相关性门控（v0.60.4，双副本 `english_learning.js`）
+
+- **现象**：学习卡配图与单词含义不符。根因不在缓存或渲染，而在检索语义：Openverse 是**全文匹配**，`license=cc0,pdm` 的池子又小（多为 Flickr/NARA 档案照），于是 `schedule` 命中「F-35 … scheduled to begin」、`onboarding` 命中「on board the Navy Yard」、`deadline` 命中「Deadline Falls 瀑布」；旧重试链还会把查询砍到**单个泛词**（`parts.slice(0,3).forEach(w => tries.push(w))`），`aging test fixture` → `fixture` → 教堂彩窗、`salt spray test` → `salt` → 圣经文句，错图再被写进 V6 缓存 30 天。
+- **门控（`imgRelevance`）**：标题与 tags 分集合、**整词命中**才计分（不做词干/前缀还原，`scheduled ≠ schedule`）；单词查询 1 次整词命中即可，多词查询要求「**非泛词中心名词**（`IMG_GENERIC` 剔除 test/office/meeting 等档案标题高频词）命中 **且** ≥2 个实词命中」；不满足即返回空串 → 卡片保留渐变+首字母的排版兜底。设计取舍：**错图比无图更糟**（既误导记忆又污染学习卡观感）。
+- **重试链（`cardImageTries`）**：原查询 → 去虚词组合 → 前两个/后两个实词的相邻组合，最多 4 次；**永不退化为单个泛词**。`searchCardImage(query, used, anchor)` 额外接受词锚定（单词卡=该词，句子卡=句子实词）作为最后一次窄化重试，`data-img-anchor` 挂在媒体槽上，`hydrateCardImages` 读取传入。
+- **择优与缓存**：候选只看相关度前三（真机反例：全池捞高分会把「Micro Test Chamber」换成 tags 撞词的直升机照）+ 同标题前 40 字符去重（「Team Andersen finance … reimbursement」三连刷榜）；缓存键 `q0|anchor` 升 **V7**，`dropLegacyImageCache()` 在首次 hydrate 时删掉 V6；`rememberCardImage()` 写回前重读合并——此前并发 hydrate 各持一份快照整体覆盖，9 张卡最后只剩 1 个键。
+- **prompt 契约**：imageQuery 改为「1–4 个纯英文具体名词短语，末词必须是画面主体，抽象词/中文/整句一律留空」；`saneImageQuery` 在代码侧兜住模型不听话的情况（CJK 检测 `/[\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/`、实词数 1–5）。
+- **验证方式（可复用）**：用 `new Function` 直接抽出 `english_learning.js` 里 `function cardStr` → `function hydrateCardImages` 的发货片段，注入 `navigator`/`localStorage` 假对象后打线上 Openverse 对拍（比另写一份探测脚本可靠，测的就是用户实际跑的代码）；Node 需 `NODE_USE_ENV_PROXY=1 https_proxy=http://127.0.0.1:7897`，Python 会自动读注册表代理所以之前一直能用。浏览器端到端要用 `window.fetch` 桩替换 `/chat/completions`（返回 `{kind:'cards',mode:'word',cards:[…9 张…]}`）再点 `#makeCardsBtn`；**后台窗口里 `loading="lazy"` 的卡片图不会绘制**（naturalWidth 恒为 0），要么把 `img.loading` 改 eager 再测，要么在前台窗口测，别误判成图挂了。
+- **已知残余**：全文检索无法消除多义（`deadline` 仍可能配到「Deadline Falls」瀑布）——CC0/PDM 池子里确实没有更好的“截止日期”照片；要彻底解决只能换图源（带归属要求的更宽许可）或改用语义检索，属于后续决策，不在本次修复内。
+
 ## 4. 版本与分支历史
 
 | 版本 | 关键改动 |
 |------|---------|
+| v0.60.4 | **微信工具聊天记录读取保真 + 学习卡配图相关性**：微信侧——发言人改由 content 前缀 + 群成员名册判定（上游 SenderName2Id rowid 跨分片串号），本人按 sender_id==2 实名、1对1 归会话对象、引用标「引用」，剥离界面不显示的「账号:\n」前缀，`/api/messages` 增 `meta{hit,dropped,scan_capped}` 并在页面提示未读全（scan 3000→20000 / max 800→1500）；英语学习侧——配图改整词命中 + 非泛词中心词门控，重试不再退化成单个泛词，搜不到就不配图（缓存升 V7、清 V6、写回重读合并）；tests/test_wx_reader_clean 12 项、wx-scheduler-mock.e2e 68 项、learning-cards 82 项、真机双向复验 |
 | v0.60.3 | **鎏金主题字体设置与奶油一致**：theme.css §12 鎏金层删除 `--font-display` 覆盖与 h1–h4 字体/字重/字距规则（`.hero-sub` 字距、em 斜体改写一并移除，仅留 em 古金强调色）；两主题共用 :root 字体栈与标题排版，切换只变配色/金边/纸纹。删除 Instrument Serif 两枚 woff2（双副本）+ `@font-face`；霞鹜文楷保留（英语学习页）。tests/theme 78→81（`--font-display` 单点声明 / §12 零字体覆盖 / Instrument 零残留）；浏览器复验 index+english 两主题字体计算值零差异、配色照常切换 |
 | v0.60.2 | **英语学习页：API 配置默认收起 + 学习结果卡片网格**：`apiConfig-content` 初始 `collapsed`，点击/Enter/Space 展开并同步 aria；`#resultContent` 详细讲解改 2 列卡片网格（≤960px 单列），词头/长翻译/整句单词讲解跨列，学习卡 deck 不套网格；tests/learning-cards 67 |
 | v0.60.1 | **主题删减为 2 款 + 学习卡 3 风格 + 标题字体修复**：删除青瓷/松烟/曜石，只留奶油（默认）/鎏金；旧 light 残留→cream、dark→gilt；每个输入生成 3 张风格卡（词：核心/场景/拓展，句：结构/场景/升级），420px×3 列并排，≤3 个输入；卡组标题改页面文楷（修宋体回退）；tests/theme 78、learning-cards 64 |
@@ -744,8 +764,10 @@ DELAY_MS=420000 DEADLINE_MS=470000 node tests/bridge-long-request.e2e.mjs
 8. 三页输出语言（v0.53.0）：工作报告/邮件总结/AI 解析的输出语言下拉均应为 17 项（首项「跟随原文」）；邮件总结贴 >12000 字符 → 进度应显示「理解全文 x/y」（分块通读，而非首尾截断）；生成中点「取消生成」→ 应立即落定（toast「已取消生成」、按钮恢复）。
 9. 英语学习学习卡（v0.60.2）：输入区下方「学习卡」栏切「单词卡」→ 每行一个单词 → 生成 3 张不同风格可翻面卡（正面 word/IPA/词性/中文 + 配图，背面释义/两句例句/同义/地道提示）；切「句子卡」→ 每行一句 → 正面原句 + 配图、背面译文/句型/意群拆解/同义改写；点卡片翻面、点喇叭只朗读不翻面、顶部「已翻」进度变化；卡组标题下「语速」可选 1.2/1.0/0.9/0.8/0.7/0.6/0.5×，选后顶部滑杆同步、刷新保持、卡片朗读按该速率；点历史回放应恢复同一卡组与模式；复制结果应为卡片 Markdown，导出 MD/HTML 应含卡片内容。首屏 API 配置应默认收起（点击标题展开，aria-expanded 同步）；学习结果详细讲解应为卡片网格（宽屏两列、窄屏单列；词头/长翻译/整句单词讲解跨列），学习卡 deck 仍为三列。整页 root 字级 19px（正文/标签/输入明显比旧版大）；卡片应为 **420×575 ×3 列并排**（宽屏三列；窄屏 100%×575，2/1 自适应）、句子卡 680/720，配图 210px；一个单词/句子应出 3 张不同风格卡（核心/场景/拓展或结构/场景/升级），标题字体与页面文楷一致。整页字体应统一为霞鹜文楷 + Fraunces（无 Google Fonts 请求），背面喇叭用真实鼠标点能出声且不翻面。点「学习单词」后应自动在上方生成学习卡（开关默认开），卡片图片来自 Openverse 且无图时有渐变兜底。`node tests/learning-cards.test.mjs` 应 67 项全绿。
 10. 主题字体一致（v0.60.3）：在首页与英语学习页切换奶油/鎏金，h1/h2/正文/按钮的字体、字重、字距计算值应完全一致（仅配色与金边/纸纹变化；Gilt 的 em 仍为古金色）；`node tests/theme.test.mjs` 应 81 项全绿。
+12. 学习卡配图（v0.60.4）：输入 3 个词点「生成学习卡」，具象词（apple / whiteboard / schedule）应出与词义相符的图，技术抽象词（aging test fixture / onboarding）应留渐变+首字母兜底而不是随便一张图；`node tests/learning-cards.test.mjs` 应 82 项全绿。
+11. 微信工具聊天记录保真（v0.60.4）：重启 `wechat_scheduler` 服务后读一个近 7 天有发言的群，预览每行应为「[时间] 真实发言人: 正文」——不得出现 `wxid_`/微信号前缀，自己说的话应标自己的昵称；窗口过大时统计行应出现「⚠」提示。`python tests/test_wx_reader_clean.py` 应 12 项全绿、`node tests/wx-scheduler-mock.e2e.mjs` 应 68 项全绿。
 
 ---
 
-**最后更新**：2026-12-15 · v0.60.3（鎏金字体设置与奶油一致、移除 Instrument Serif；v0.60.2 API 配置默认收起/学习结果 2 列卡片网格；主题只剩奶油/鎏金；学习卡 3 风格 × 420px 三列；卡组标题字体修复；v0.59.1 语速、v0.59.0 Fraunces/自动生成/配图、v0.58.1 字体/发音、v0.58.0 学习卡、v0.57.0 鎏金 Gilt 见 §3.35/§4）
+**最后更新**：2026-12-17 · v0.60.4（① 微信工具聊天记录读取保真：发言人取 content 前缀 + 群成员名册、剥离账号前缀、未读全如实提示，见 §3.36；② 学习卡配图相关性门控：整词命中 + 非泛词中心词 + 宁缺毋滥 + V7 缓存，见 §3.37。发言人取 content 前缀 + 群成员名册、剥离账号前缀、未读全如实提示，见 §3.36；v0.60.3 鎏金字体与奶油一致、移除 Instrument Serif；v0.60.2 API 配置默认收起/学习结果 2 列卡片网格；主题只剩奶油/鎏金；学习卡 3 风格 × 420px 三列；卡组标题字体修复；v0.59.1 语速、v0.59.0 Fraunces/自动生成/配图、v0.58.1 字体/发音、v0.58.0 学习卡、v0.57.0 鎏金 Gilt 见 §3.35/§4）
 **参考文档**：`README.md` · `README_EN.md`（changelog 停在 v0.25.11，正文随版本更新，仍以中文版为准） · `ai_summary_prompt.md` · `translate_tool_prompts.txt`

@@ -2,7 +2,7 @@
 
 > 基于大模型 API 的在线翻译工具，支持网页版和 Chrome 扩展，全球 30+ 语言互译，支持划词翻译。
 
-![Version](https://img.shields.io/badge/version-0.60.3-blue)
+![Version](https://img.shields.io/badge/version-0.60.4-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **语言 / Language**：中文 | [English](README_EN.md)
@@ -314,6 +314,14 @@ translation_tool/
 - Safari 15+
 
 ## 📝 更新日志
+
+### v0.60.4 (2026-12-17)
+- **微信工具：聊天记录读取与微信实际内容对齐** — 修正「读取出来的发送人和正文跟微信里看到的不一样」：① 微信 4.x 群聊消息在本地库里的正文带「发送者账号:\n」前缀（界面上并不显示），读取现按前缀定人并剥离前缀，正文不再夹 `raymondben:`、`qiujx919:` 这类账号串；② 上游 `SenderName2Id` 按库文件 rowid 取号、消息跨分片必然串号（真机验证：同一 `sender_id` 解析成完全不同的人，且多数根本不在该群），发言人改以「content 前缀 + 群成员名册（备注优先）」为准，本人消息按 `sender_id==2` 归到你自己名下（原先被统一打成群名/会话名），1对1 会话恢复为「我 / 对方」双人对谈，引用回复单独标为「引用」；认不出的账号前缀一律保留原文，绝不吞正文。
+- **读全没读全如实提示** — `/api/messages` 新增 `meta{hit,dropped,kept,scan_capped}`，扫描上限 3000→20000、返回上限 800→1500；窗口消息超出上限或会话消息超出扫描上限时，统计行直接显示「⚠ 已丢弃较早的 N 条（建议缩短时间范围）/ 超出扫描上限，更早的消息未纳入」，不再静默截断。
+- **稳定性与显示口径** — 昵称查询守卫增加按实例缓存（一次群聊读取不再逐条回查 contact.db），失败结果不缓存；群号会话名改走群名专用查询（contact 副本撕裂时不再退化成裸群号）；按名称搜索联系人时昵称/备注任一精确相等即命中，显示名备注优先（与微信列表一致）。
+- **英语学习·学习卡配图与词义对齐（宁缺毋滥）** — 修「配图跟单词不相干」：Openverse 是全文检索，`schedule` 会命中 F-35 战机（标题里是 scheduled）、`onboarding` 命中军舰甲板（on board）、`fixture` 命中教堂彩窗，旧逻辑还允许把查询一路退化到单个泛词（`aging test fixture` → `fixture` → 教堂灯），并把凑出来的错图缓存 30 天。现在：① **只认整词命中**（scheduled ≠ schedule），标题与 tags 分别计分；② 多词查询要求**非泛词中心名词命中且至少两个实词命中**（test/office/meeting 这类词不能当中心词）；③ 重试链只保留「≥2 个实词的相邻组合」，**绝不退化成单个泛词**；④ AI 给的 `imageQuery` 经 `saneImageQuery` 校验（含中文、超 5 词、无实词一律退回单词本身/句子实词）；⑤ 搜不到讲得通的图就**不配图**，保留渐变+首字母排版兜底；⑥ 同标题刷榜去重、择优限制在相关度前三、缓存升 V7（键含词锚定）并一次性清除 V6 里遗留的错图、并发写回改为重读合并（此前 9 张卡最后只剩 1 个缓存键）。
+- **配图验证结论（真机 Openverse 对拍，跑的是发货代码本身）** — 14 组查询：9 出图 / 5 拒绝；出图与词义相符（schedule→讨论日程、whiteboard→Whiteboard Planning、apple→Apple Fruit、hybrid→保时捷 919 Hybrid、salt spray test chamber→Micro Test Chamber），拒绝的正是原先会配错图的高危词（onboarding、aging test fixture、charging rack、中文 imageQuery）。浏览器端到端：3 词 × 3 风格共 9 张卡，7 张出图全部绘制成功、2 张技术词按设计留排版兜底，控制台零报错。`tests/learning-cards.test.mjs` 扩至 **82 项**。
+- **验证（微信工具）** — `tests/test_wx_reader_clean.py` 扩至 **12 项**（发言人归属/1对1/meta 截断/昵称缓存/超长正文），`tests/wx-scheduler-mock.e2e.mjs` 扩至 **68 项**（reader/server/双副本源码闸门）；真机复验「Lyft Asia」群 112 条：账号前缀残留 0，发送人由「李寳川 / Jonny_Tang / 群名」变为「Lyft HW REL - Raymond曉笨 / Lyft GSM - Sunny / simon.yuan」，30 天大群 570 条按前缀计数逐一对齐。⚠️ 需重启 `wechat_scheduler` 服务后生效。
 
 ### v0.60.3 (2026-12-15)
 - **鎏金主题字体与奶油对齐**：移除 `lf-gilt` 专属字体设置——不再覆盖 `--font-display`（原 Instrument Serif + 霞鹜文楷标题栈），标题不再改 400 字重 / -0.012em 字距，`.hero-sub` 字距与 `em` 斜体一并收回；两主题现共用同一字体栈（`--font-display` Syne→Plus Jakarta→Noto Sans SC、`--font-ui` Inter→Noto Sans SC）和同一套标题排版，切换主题只换配色与金边/纸纹质感。仅保留古金 `em` 强调色。

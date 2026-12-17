@@ -497,6 +497,16 @@
   function msgLine(m) {
     return '[' + String(m.time || '').slice(5, 16) + '] ' + (m.sender_name || m.sender_wxid || '?') + ': ' + String(m.content || '').replace(/\n/g, ' ');
   }
+  function sumStatsText(d) {
+    var meta = d.meta || {};
+    var n = sum.messages.length;
+    var txt = '命中 ' + n + ' 条（窗口内 ' + (meta.hit || n) + ' · 扫描最近 ' + (d.scanned || 0) + '）· '
+      + sum.display + ' · ' + sum.window;
+    var warn = [];
+    if (meta.dropped) warn.push('窗口内消息多于上限，已丢弃较早的 ' + meta.dropped + ' 条（建议缩短时间范围）');
+    if (meta.scan_capped) warn.push('会话消息多于扫描上限 ' + (meta.scan_limit || '?') + ' 条，更早的消息未纳入');
+    return warn.length ? txt + '｜⚠ ' + warn.join('；') : txt;
+  }
   function buildCorpus() {
     var text = sum.messages.map(msgLine).join('\n');
     if (text.length > 60000) {
@@ -556,14 +566,15 @@
       resetWechatSection(); sum.raw = '';
       if (!sum.messages.length) {
         els.previewWrap.classList.remove('open');
-        els.sumStats.textContent = '时间窗口内没有消息（已扫描最近 ' + d.scanned + ' 条）';
+        els.sumStats.textContent = '时间窗口内没有消息（已扫描最近 ' + d.scanned + ' 条）'
+          + ((d.meta && d.meta.scan_capped) ? '｜⚠ 会话消息超出扫描上限，更早的消息未纳入' : '');
         showToast('该时间段无消息', 'info');
         return;
       }
       var lines = sum.messages.map(msgLine);
     els.preview.textContent = lines.slice(0, 80).join('\n') + (lines.length > 80 ? '\n…（预览截断，AI 总结将使用全部 ' + lines.length + ' 条）' : '');
     els.previewWrap.classList.add('open');
-    els.sumStats.textContent = '命中 ' + sum.messages.length + ' 条（扫描 ' + d.scanned + '）· ' + sum.display + ' · ' + sum.window;
+    els.sumStats.textContent = sumStatsText(d);
     els.clearSumBtn.style.display = '';
     }).catch(function (e) {
       els.sumStats.textContent = '';

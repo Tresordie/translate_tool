@@ -8,6 +8,7 @@
  *   4. 卡片核心代码段双副本逐字一致（防只改一边）
  *   5. prompt 契约：单词卡 sents/ipa/syn，句子卡 chunks/alts/structure
  *   6. 历史/导出/复制接线（kind:'cards' 分支）
+ *   7. 卡片配图相关性门控（整词命中 / 泛词不作中心词 / 不退化单字 / 宁缺毋滥）
  *
  * 运行: node tests/learning-cards.test.mjs
  */
@@ -101,6 +102,45 @@ check('历史回放走 displayResult 的 cards 分支', js.includes("if (result 
 check('历史 Markdown 导出包含卡片分支', js.includes('md += cardsToMarkdown(') && jsExt.includes('md += cardsToMarkdown('));
 check('历史 HTML 导出包含卡片分支', js.includes('renderMarkdown(cardsToMarkdown(') && jsExt.includes('renderMarkdown(cardsToMarkdown('));
 check('复制/微信格式走 currentResultMd', js.includes('currentResultMd = cardsToMarkdown(mode, cards)'));
+
+console.log('— 7. 卡片配图相关性门控（v0.60.4） —');
+function imgSlice(src) {
+  const a = src.indexOf('        // ===== 卡片配图（Openverse');
+  const b = src.indexOf('        function hydrateCardImages(');
+  return a >= 0 && b > a ? src.slice(a, b) : '';
+}
+const imgA = imgSlice(js), imgB = imgSlice(jsExt);
+check('配图段长度 > 5KB（锚点有效，防空切片假通过）', imgA.length > 5000);
+check('配图段双副本逐字一致', imgA === imgB && imgB.length > 5000);
+check('缓存升 V7 并一次性清掉 V6 错图', imgA.includes("CARD_IMG_CACHE_KEY = 'englishCardImageCacheV7'")
+  && imgA.includes("CARD_IMG_LEGACY_KEYS = ['englishCardImageCacheV6']") && js.includes('dropLegacyImageCache();'));
+check('整词命中（scheduled 不算 schedule）', /titleSet\.has\(w\)/.test(imgA)
+  && !/startsWith\(/.test(imgA) && !/IMG_STEM|\.replace\(\/\(es/.test(imgA));
+check('多词查询要求中心词命中且 ≥2 实词命中', imgA.includes('tokens.length === 1 || (headHit && hits >= 2)'));
+check('中心词跳过泛词 test/office/meeting', imgA.includes('IMG_GENERIC')
+  && /tokens\.filter\(w => !IMG_GENERIC\.has\(w\)\)/.test(imgA) && imgA.includes('const strongHit ='));
+check('重试链不再退化成单个泛词', !/parts\.slice\(0, 3\)\.forEach\(w => tries\.push\(w\)\)/.test(imgA)
+  && !/tries\.push\(parts\[parts\.length - 1\]\)/.test(imgA)
+  && /if \(t\.length > 2\) \{[\s\S]*?slice\(0, 2\)[\s\S]*?slice\(-2\)/.test(imgA));
+check('词锚定作为最后兜底重试', imgA.includes('async function searchCardImage(query, used, anchor)')
+  && imgA.includes('tries.push(anchorQ)'));
+check('缓存键含锚定词，避免不同锚点共用一张图', imgA.includes("const ck = q0 + '|' + String(anchor || '').trim();")
+  && imgA.includes('if (cache[ck] &&'));
+check('同标题刷榜去重', imgA.includes('seenTitles.has(key)'));
+check('择优限制在相关度前三', imgA.includes('if (cands.length >= 3) return;'));
+check('配图缓存写回先重读合并（并发 hydrate 不再互相冲掉）',
+  imgA.includes('function rememberCardImage(key, val)') && imgA.includes('rememberCardImage(ck,')
+  && !/cache\[ck\] = \{ url: best\.url/.test(imgA));
+check('AI 的 imageQuery 经 saneImageQuery 校验（中文/长句退回词本身）',
+  /function saneImageQuery\(raw, fallbackQ\)/.test(imgA) && /\\u3400-\\u9fff/.test(imgA)
+  && js.includes('imageQuery: saneImageQuery(card.imageQuery || card.image_query, word)')
+  && js.includes('imageQuery: saneImageQuery(card.imageQuery || card.image_query, fallbackImageQuery(sentence))'));
+check('槽位按 data-card-index 对齐 + 媒体槽带锚定属性',
+  js.includes('host.dataset.cardIndex != null ? Number(host.dataset.cardIndex) : i')
+  && js.includes('data-img-anchor=') && js.includes("slot.getAttribute('data-img-anchor')"));
+check('prompt 要求 1–4 个纯英文具体名词且末词为主体',
+  js.includes('1–4 个纯英文具体名词短语') && js.includes('最后一个词必须是要拍的那个主体')
+  && js.includes('搜不到就留空') && jsExt.includes('1–4 个纯英文具体名词短语'));
 
 console.log('\n结果: ' + passed + ' 通过, ' + failed + ' 失败');
 process.exit(failed ? 1 : 0);
